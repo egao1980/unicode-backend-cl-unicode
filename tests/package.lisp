@@ -59,3 +59,11 @@
   (ok (string= (idna-name-to-unicode "xn--bcher-kva.de") "bücher.de"))
   (ok (string= (idna-name-to-ascii "example.com") "example.com"))
   (ok (string= (idna-label-to-ascii "bücher") "xn--bcher-kva")))
+
+(deftest idna-mapping-table-not-mutated
+  ;; mapped code points (fullwidth, upper case) used to NCONC the shared
+  ;; cl-unicode mapping lists: the second call looped or read garbage
+  (let ((full (%s #xFF21 #xFF22 #xFF21 #xFF22 #x2E #xFF43 #xFF4F #xFF4D)))
+    (dotimes (i 3)
+      (ok (string= (idna-name-to-ascii full) "abab.com"))
+      (ok (string= (idna-name-to-ascii "XN--BCHER-KVA.DE") "xn--bcher-kva.de")))))

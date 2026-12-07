@@ -1,5 +1,5 @@
 (defsystem "unicode-backend-cl-unicode"
-  :version "0.1.0"
+  :version "0.1.1"
   :description "unicode-protocol backend over cl-unicode (properties, normalize, case, IDNA)"
   :author "egao1980"
   :license "MIT"
