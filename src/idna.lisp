@@ -143,7 +143,8 @@
                          (and (not std3) (eql status +disallowed-std3-mapped+)))
                      (let ((mapped (cadr mapping)))
                        (cond ((null mapped) nil)
-                             ((listp mapped) mapped)
+                             ;; copy: NCONC must not splice the shared table entry
+                             ((listp mapped) (copy-list mapped))
                              (t (list mapped)))))
                     (t (error 'unicode-idna-error
                               :message (format nil "disallowed code point U+~X" code-point)
