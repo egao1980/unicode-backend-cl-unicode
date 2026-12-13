@@ -159,7 +159,7 @@
          (label (if punycoded-p
                     (%punycode-decode (subseq code-points 4))
                     code-points)))
-    (unless (equal label (cl-unicode:normalization-form-c label))
+    (unless (equal label (%normalize-cps label :nfc))
       (error 'unicode-idna-error :message "label must be NFC"))
     (when check-hyphens
       (let ((minus (char-code #\-)))
@@ -187,8 +187,9 @@
     (values code-points label)))
 
 (defun %prepare (name &key transitional std3)
-  (cl-unicode:normalization-form-c
-   (%idna-map-cps (%cps-from-string name) :transitional transitional :std3 std3)))
+  (%normalize-cps
+   (%idna-map-cps (%cps-from-string name) :transitional transitional :std3 std3)
+   :nfc))
 
 (defun %parse-idna-options (options)
   (values (find :transitional options)
