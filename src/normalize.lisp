@@ -2,17 +2,11 @@
 
 (defmethod backend-normalize ((backend cl-unicode-backend) string form)
   (declare (ignore backend))
-  (let* ((cps (%cps-from-string string))
-         (out (ecase form
-                (:nfc (cl-unicode:normalization-form-c cps))
-                (:nfd (cl-unicode:normalization-form-d cps))
-                (:nfkc (cl-unicode:normalization-form-k-c cps))
-                (:nfkd (cl-unicode:normalization-form-k-d cps))
-                (:nfkc-casefold
-                 (error 'unicode-unsupported
-                        :capability :nfkc-casefold
-                        :message "cl-unicode backend has no :nfkc-casefold")))))
-    (%string-from-cps out)))
+  (when (eq form :nfkc-casefold)
+    (error 'unicode-unsupported
+           :capability :nfkc-casefold
+           :message "cl-unicode backend has no :nfkc-casefold"))
+  (%string-from-cps (%normalize-cps (%cps-from-string string) form)))
 
 (defmethod backend-normalized-p ((backend cl-unicode-backend) string form)
   (string= string (backend-normalize backend string form)))
