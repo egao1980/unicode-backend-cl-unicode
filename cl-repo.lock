@@ -5,10 +5,10 @@
  (:system "cl-ppcre" :version "2.1.2" :index-digest
   "sha256:4704e130bfb2d0ba0c6b3e6a33004b8e42a041b10ffe8f91cd819d641d79b094"
   :registry "https://ghcr.io")
- (:system "cl-unicode" :version "0.2.0" :index-digest
-  "sha256:3ac66f74992a8da68d9a2cdcdb567a2adf34177cfb939811460576849f865de1"
+ (:system "cl-unicode" :version "0.3.0" :index-digest
+  "sha256:82e74b7c7c9404278efb59bc8e1eb89f51e4228d18a40ce198bc1e7e00b26d7e"
   :registry "https://ghcr.io" :source-digest
-  "sha256:a71becd8baba320d6eea5d4c0a5cfce2507b5e32562b908dc667b9679a856df5")
+  "sha256:f58b4237bcb99f523ba0cd7cc543024f34a232518ed7be6e2496798eb8756818")
  (:system "dissect" :version "1.0.0" :index-digest
   "sha256:64c43441ed71b129ec7972e9f62279bfdb0c781a1c95441e781be98732ad9c6b"
   :registry "https://ghcr.io")
@@ -24,4 +24,4 @@
 ;;; the project files this lock was resolved from
 (:inputs
  (("unicode-backend-cl-unicode.asd"
-   "sha256:452aabd9842b10f85615e51ddea38506eb237d953ec01efd4ab857d6771733f1")))
+   "sha256:41db60014417439de4194044a249ad6c419bb35a89f2f320df87eb6cba0f9000")))
