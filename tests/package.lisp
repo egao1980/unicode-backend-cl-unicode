@@ -189,3 +189,41 @@
             (- (length rows) (length misses)) (length rows))
     (ok (> (length rows) 50))
     (ok (null misses) (format nil "ICU mismatches: ~s" misses))))
+
+;;; Upcase / downcase (#12): full SpecialCasing mappings and Final_Sigma, as ICU root.
+
+(deftest-parametrize upcase-downcase-full-mappings
+    ((input upcased downcased)
+     ("Straße" "STRASSE" "straße")
+     ("ﬁsh" "FISH" "ﬁsh")
+     ("İ" "İ" "i̇")
+     ("ŉ" "ʼN" "ŉ")
+     ("ΟΔΟΣ" "ΟΔΟΣ" "οδος")
+     ("ΟΔΟΣ ΑΣ" "ΟΔΟΣ ΑΣ" "οδος ας")
+     ("Σ" "Σ" "σ")
+     ("ΑΣ'" "ΑΣ'" "ας'")
+     ("ΑΣ'Β" "ΑΣ'Β" "ασ'β")
+     ("ᾳ" "ΑΙ" "ᾳ")
+     ("" "" ""))
+  (ok (string= (upcase input) upcased) (format nil "upcase ~a" input))
+  (ok (string= (downcase input) downcased) (format nil "downcase ~a" input)))
+
+(defun %case-icu-rows ()
+  (with-open-file (in (asdf:system-relative-pathname
+                       "unicode-backend-cl-unicode/tests"
+                       "tests/fixtures/case-icu.sexp")
+                      :external-format :utf-8)
+    (with-standard-io-syntax (read in))))
+
+(deftest upcase-downcase-icu-parity
+  ;; Frozen ICU4C u_strToUpper / u_strToLower output (tests/fixtures/gen-case-icu.lisp).
+  (let* ((rows (%case-icu-rows))
+         (misses (loop for (input up down) in rows
+                       for got-up = (upcase input)
+                       for got-down = (downcase input)
+                       unless (and (string= got-up up) (string= got-down down))
+                         collect (list input up got-up down got-down))))
+    (format t "~&upcase/downcase vs ICU: ~d of ~d agree~%"
+            (- (length rows) (length misses)) (length rows))
+    (ok (> (length rows) 150))
+    (ok (null misses) (format nil "ICU mismatches: ~s" misses))))
