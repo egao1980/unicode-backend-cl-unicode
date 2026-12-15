@@ -26,9 +26,68 @@
   (declare (ignore backend))
   (%map-string string (lambda (c) (cl-unicode:uppercase-mapping c :want-code-point-p t))))
 
+(defun %gc (code)
+  (%kw (cl-unicode:general-category code)))
+
+(defun %cased-p (code)
+  "Unicode Cased: Lu, Ll, Lt, Other_Lowercase or Other_Uppercase."
+  (or (member (%gc code) '(:lu :ll :lt))
+      (cl-unicode:has-binary-property code "Other_Lowercase")
+      (cl-unicode:has-binary-property code "Other_Uppercase")))
+
+(defun %case-ignorable-p (code)
+  "Unicode Case_Ignorable: Mn Me Cf Lm Sk, or Word_Break MidLetter / MidNumLet / Single_Quote."
+  (or (member (%gc code) '(:mn :me :cf :lm :sk))
+      (member (%wb code) '(:midletter :midnumlet :single_quote))))
+
+(defun %title-start-p (code)
+  "ICU's titlecase start: letter, number, symbol or private use; Lm only when cased."
+  (let ((gc (%gc code)))
+    (or (member gc '(:lu :ll :lt :lo :nd :nl :no :sm :sc :sk :so :co))
+        (and (eq gc :lm) (%cased-p code)))))
+
+(defun %final-sigma-p (string i)
+  "Final_Sigma context (Unicode 3.13) for the char at I."
+  (flet ((cased-from (indices)
+           (loop for j in indices
+                 for code = (char-code (char string j))
+                 unless (%case-ignorable-p code) return (%cased-p code))))
+    (and (cased-from (loop for j downfrom (1- i) to 0 collect j))
+         (not (cased-from (loop for j from (1+ i) below (length string) collect j))))))
+
+(defun %full-mapping (code mapper)
+  (or (%mapping-cps (funcall mapper code :want-special-p t)) (list code)))
+
+(defun %write-cps (cps out)
+  (dolist (cp cps)
+    (write-char (code-char cp) out)))
+
+(defun %titlecase-word (string start end out)
+  "ICU root toTitle on one word [START, END): copy up to the first title-start char,
+titlecase it, lowercase the rest (full mappings, Final_Sigma)."
+  (let ((title (loop for i from start below end
+                     when (%title-start-p (char-code (char string i))) return i)))
+    (if (null title)
+        (write-string string out :start start :end end)
+        (progn
+          (write-string string out :start start :end title)
+          (%write-cps (%full-mapping (char-code (char string title))
+                                     #'cl-unicode:titlecase-mapping)
+                      out)
+          (loop for i from (1+ title) below end
+                for code = (char-code (char string i))
+                do (%write-cps (if (and (= code #x3a3) (%final-sigma-p string i))
+                                   (list #x3c2)
+                                   (%full-mapping code #'cl-unicode:lowercase-mapping))
+                               out))))))
+
 (defmethod backend-titlecase ((backend cl-unicode-backend) string &key)
   (declare (ignore backend))
-  (%map-string string (lambda (c) (cl-unicode:titlecase-mapping c :want-code-point-p t))))
+  (let ((string (string string)))
+    (with-output-to-string (out)
+      (loop for (start end) on (%word-boundaries string)
+            while end
+            do (%titlecase-word string start end out)))))
 
 (defmethod backend-simple-casefold ((backend cl-unicode-backend) code-point)
   (declare (ignore backend))
