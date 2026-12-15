@@ -412,3 +412,180 @@
       (ok (signals (idna-name-to-ascii name) 'unicode-idna-error) name))
   (ok (string= (idna-name-to-ascii name :options '(:no-std3)) ascii-no-std3)
       (format nil "~a :no-std3" name)))
+
+;;; #34: Punycode and UTS #46 checks missing from the cl-idna 0.1.0 port.
+
+(deftest-parametrize idna-bad-a-labels
+    ((name)
+     ("xn--0")
+     ("xn--a-.com")
+     ("xn--.com")
+     ("xn--zzzzzzzzzzzzzzzzzzzzzzzzzz"))
+  (ok (signals (idna-name-to-unicode name) 'unicode-idna-error) name)
+  (ok (signals (idna-name-to-ascii name) 'unicode-idna-error) name))
+
+(deftest idna-a-label-decode
+  (ok (string= (idna-name-to-unicode "xn--mnchen-3ya.de") "münchen.de"))
+  (ok (string= (idna-name-to-ascii "München.de") "xn--mnchen-3ya.de")))
+
+(deftest idna-bidi-and-joiners
+  ;; B1-B6 (RFC 5893) and CONTEXTJ (RFC 5892 A.1, A.2) are on by default
+  (let ((mixed (%s #x5D0 #x61 #x2E #x63 #x6F #x6D))
+        (zwj (%s #x61 #x200D #x62)))
+    (ok (signals (idna-name-to-ascii mixed) 'unicode-idna-error))
+    (ok (stringp (idna-name-to-ascii mixed :options '(:no-check-bidi))))
+    (ok (signals (idna-name-to-ascii zwj) 'unicode-idna-error))
+    (ok (stringp (idna-name-to-ascii zwj :options '(:no-check-joiners))))
+    ;; ZWNJ after a virama is allowed
+    (ok (stringp (idna-name-to-ascii (%s #x936 #x94D #x200C #x930 #x2E #x63 #x6F #x6D))))))
+
+(deftest idna-verify-dns-length
+  (let ((long (make-string 64 :initial-element #\a)))
+    (ok (string= (idna-name-to-ascii long) long))
+    (ok (signals (idna-name-to-ascii long :options '(:verify-dns-length))
+                 'unicode-idna-error))
+    (ok (signals (idna-name-to-ascii "a..b" :options '(:verify-dns-length))
+                 'unicode-idna-error))
+    (ok (signals (idna-name-to-unicode "a..b" :options '(:verify-dns-length))
+                 'unicode-idna-error))))
+
+(deftest idna-error-restarts
+  ;; CONTINUE returns the UTS #46 result despite the errors; USE-VALUE a chosen one
+  (ok (string= (handler-bind ((unicode-idna-error #'continue))
+                 (idna-name-to-ascii "a_b.com"))
+               "a_b.com"))
+  (ok (string= (handler-bind ((unicode-idna-error (lambda (c) (use-value "x" c))))
+                 (idna-name-to-unicode "xn--0"))
+               "x"))
+  (let ((c (handler-case (idna-name-to-ascii "a_b.com")
+             (unicode-idna-error (c) c))))
+    (ok (search "U1" (unicode-error-message c)))))
+
+(deftest idna-map-keeps-disallowed
+  ;; UTS #46 rev 33 step 1: disallowed code points stay; validation reports them
+  (ok (string= (idna-map (%s #x41 #xFFFF)) (%s #x61 #xFFFF)))
+  (ok (string= (idna-map (%s #x1E9E) :transitional t) "ss"))
+  (ok (string= (idna-map (%s #xDF)) (%s #xDF))))
+
+;;; #16: UTS #46 conformance, IdnaTestV2.txt 18.0.0 (tests/fixtures/), every
+;;; line, toUnicode / toAsciiN / toAsciiT, every check on. The protocol has
+;;; no status-code reader, so a line agrees when the error / no-error status
+;;; and the output (through CONTINUE on error) both match.
+
+(defun %idna-test-file ()
+  (asdf:system-relative-pathname "unicode-backend-cl-unicode/tests"
+                                 "tests/fixtures/IdnaTestV2-18.0.0.txt"))
+
+(defun %unescape (string)
+  "Expand the \\uXXXX and \\x{X…} escapes of IdnaTestV2.txt. NIL when the
+Lisp has no character for one (CCL: surrogate code points)."
+  (flet ((escaped (start end)
+           (or (code-char (parse-integer string :start start :end end :radix 16))
+               (return-from %unescape nil))))
+    (with-output-to-string (out)
+      (loop with i = 0
+            with n = (length string)
+            while (< i n)
+            do (let ((c (char string i))
+                     (next (and (< (1+ i) n) (char string (1+ i)))))
+                 (cond ((and (char= c #\\) (eql next #\u))
+                        (write-char (escaped (+ i 2) (+ i 6)) out)
+                        (incf i 6))
+                       ((and (char= c #\\) (eql next #\x))
+                        (let ((close (position #\} string :start i)))
+                          (write-char (escaped (+ i 3) close) out)
+                          (setf i (1+ close))))
+                       (t (write-char c out) (incf i))))))))
+
+(defun %fields (line)
+  (loop for start = 0 then (1+ pos)
+        for pos = (position #\; line :start start)
+        collect (string-trim '(#\Space #\Tab) (subseq line start pos))
+        while pos))
+
+(defun %value (field default)
+  (cond ((string= field "") default)
+        ((string= field "\"\"") "")
+        (t (%unescape field))))
+
+(defun %error-p (field default)
+  "True when the status FIELD lists codes; DEFAULT when it is blank."
+  (if (string= field "") default (not (string= field "[]"))))
+
+(defun %idna-cases ()
+  "Lists (line source to-unicode error-p to-ascii-n error-p to-ascii-t error-p)."
+  (with-open-file (in (%idna-test-file) :external-format :utf-8)
+    (loop for line = (read-line in nil)
+          for number from 1
+          while line
+          unless (or (string= (string-trim '(#\Space #\Tab) line) "")
+                     (char= (char line 0) #\#))
+            collect (destructuring-bind (c1 c2 c3 c4 c5 c6 c7)
+                        (%fields (subseq line 0 (position #\# line)))
+                      (let* ((source (%value c1 ""))
+                             (u (%value c2 source))
+                             (u-error (%error-p c3 nil))
+                             (n (%value c4 u))
+                             (n-error (%error-p c5 u-error))
+                             (tr (%value c6 n))
+                             (t-error (%error-p c7 n-error)))
+                        (list number source u u-error n n-error tr t-error))))))
+
+(defun %run-idna (function source options)
+  "Values: the output (CONTINUE's on error, NIL without that restart) and error-p."
+  (let ((error-p nil))
+    (values (handler-case
+                (handler-bind ((unicode-idna-error
+                                 (lambda (c)
+                                   (setf error-p t)
+                                   (when (find-restart 'continue c)
+                                     (continue c)))))
+                  (funcall function source :options options))
+              (unicode-idna-error () nil))
+            error-p)))
+
+(defun %idna-conformance (name function options output error-p-of)
+  "Values: agreeing lines, lines run, lines skipped (a string the Lisp cannot
+hold, as the file allows). Prints the counts and the first failures."
+  (let ((total 0) (agree 0) (status 0) (skipped 0) (failures '()))
+    (dolist (case (%idna-cases))
+      (if (or (null (second case)) (null (funcall output case)))
+          (incf skipped)
+          (multiple-value-bind (out error-p)
+              (%run-idna function (second case) options)
+            (incf total)
+            (when (eq error-p (funcall error-p-of case))
+              (incf status))
+            (if (and (eq error-p (funcall error-p-of case))
+                     (equal out (funcall output case)))
+                (incf agree)
+                (push (list (first case) out error-p) failures)))))
+    (format t "~&~A: ~D of ~D lines agree (error status agrees on ~D, ~D skipped)~%"
+            name agree total status skipped)
+    (loop for f in (reverse failures) repeat 5
+          do (format t "  line ~{~S~^ ~}~%" f))
+    (values agree total skipped)))
+
+(deftest idna-test-v2-to-unicode
+  (multiple-value-bind (agree total skipped)
+      (%idna-conformance "toUnicode" #'idna-name-to-unicode '(:verify-dns-length)
+                         #'third #'fourth)
+    (ok (= 6396 (+ total skipped)))
+    (ok (or (zerop skipped) (null (code-char #xD800))) "skips only without surrogates")
+    (ok (= total agree))))
+
+(deftest idna-test-v2-to-ascii-n
+  (multiple-value-bind (agree total skipped)
+      (%idna-conformance "toAsciiN" #'idna-name-to-ascii '(:verify-dns-length)
+                         #'fifth #'sixth)
+    (ok (= 6396 (+ total skipped)))
+    (ok (or (zerop skipped) (null (code-char #xD800))) "skips only without surrogates")
+    (ok (= total agree))))
+
+(deftest idna-test-v2-to-ascii-t
+  (multiple-value-bind (agree total skipped)
+      (%idna-conformance "toAsciiT" #'idna-name-to-ascii '(:verify-dns-length :transitional)
+                         #'seventh #'eighth)
+    (ok (= 6396 (+ total skipped)))
+    (ok (or (zerop skipped) (null (code-char #xD800))) "skips only without surrogates")
+    (ok (= total agree))))
