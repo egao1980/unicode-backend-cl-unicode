@@ -241,6 +241,17 @@
   (ok (emoji-presentation-p (code-char #x231A)))
   (ok (not (emoji-presentation-p #\#))))
 
+(deftest-parametrize predicates-return-booleans
+    ((predicate code expected)
+     (#'extended-pictographic-p #x1F600 t)
+     (#'emoji-p #x23 t)
+     (#'emoji-presentation-p #x231A t)
+     (#'alphabetic-p #x41 t)
+     (#'whitespace-p #x20 t)
+     (#'emoji-p #x41 nil))
+  (ok (eq (funcall predicate (code-char code)) expected)
+      (format nil "~a U+~4,'0X" predicate code)))
+
 (deftest unicode-18-data
   (ok (eq (script (code-char #x10D40)) :garay))
   (ok (search "SHAKING FACE" (unicode-name (code-char #x1FAE8))))
