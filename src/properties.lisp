@@ -35,10 +35,12 @@
 (defmethod backend-binary-property-p ((backend cl-unicode-backend) code-point property)
   (declare (ignore backend))
   (let ((name (%property-alias property)))
-    (or (cl-unicode:has-property code-point name)
-        (cl-unicode:has-binary-property code-point name)
-        ;; try without underscores e.g. Whitespace
-        (cl-unicode:has-property code-point (remove #\_ name)))))
+    (and
+     (or (cl-unicode:has-property code-point name)
+         (cl-unicode:has-binary-property code-point name)
+         ;; try without underscores e.g. Whitespace
+         (cl-unicode:has-property code-point (remove #\_ name)))
+     t)))
 
 (defmethod backend-int-property ((backend cl-unicode-backend) code-point property)
   (declare (ignore backend))
