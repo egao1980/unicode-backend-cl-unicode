@@ -477,25 +477,25 @@
                                  "tests/fixtures/IdnaTestV2-18.0.0.txt"))
 
 (defun %unescape (string)
-  "Expand the \\uXXXX and \\x{X…} escapes of IdnaTestV2.txt."
-  (with-output-to-string (out)
-    (loop with i = 0
-          with n = (length string)
-          while (< i n)
-          do (let ((c (char string i))
-                   (next (and (< (1+ i) n) (char string (1+ i)))))
-               (cond ((and (char= c #\\) (eql next #\u))
-                      (write-char (code-char (parse-integer string :start (+ i 2) :end (+ i 6)
-                                                                   :radix 16))
-                                  out)
-                      (incf i 6))
-                     ((and (char= c #\\) (eql next #\x))
-                      (let ((close (position #\} string :start i)))
-                        (write-char (code-char (parse-integer string :start (+ i 3) :end close
-                                                                     :radix 16))
-                                    out)
-                        (setf i (1+ close))))
-                     (t (write-char c out) (incf i)))))))
+  "Expand the \\uXXXX and \\x{X…} escapes of IdnaTestV2.txt. NIL when the
+Lisp has no character for one (CCL: surrogate code points)."
+  (flet ((escaped (start end)
+           (or (code-char (parse-integer string :start start :end end :radix 16))
+               (return-from %unescape nil))))
+    (with-output-to-string (out)
+      (loop with i = 0
+            with n = (length string)
+            while (< i n)
+            do (let ((c (char string i))
+                     (next (and (< (1+ i) n) (char string (1+ i)))))
+                 (cond ((and (char= c #\\) (eql next #\u))
+                        (write-char (escaped (+ i 2) (+ i 6)) out)
+                        (incf i 6))
+                       ((and (char= c #\\) (eql next #\x))
+                        (let ((close (position #\} string :start i)))
+                          (write-char (escaped (+ i 3) close) out)
+                          (setf i (1+ close))))
+                       (t (write-char c out) (incf i))))))))
 
 (defun %fields (line)
   (loop for start = 0 then (1+ pos)
@@ -545,41 +545,47 @@
             error-p)))
 
 (defun %idna-conformance (name function options output error-p-of)
-  "Count the agreeing lines; print the total and the first failures."
-  (let ((total 0) (agree 0) (status 0) (failures '()))
+  "Values: agreeing lines, lines run, lines skipped (a string the Lisp cannot
+hold, as the file allows). Prints the counts and the first failures."
+  (let ((total 0) (agree 0) (status 0) (skipped 0) (failures '()))
     (dolist (case (%idna-cases))
-      (multiple-value-bind (out error-p)
-          (%run-idna function (second case) options)
-        (incf total)
-        (when (eq error-p (funcall error-p-of case))
-          (incf status))
-        (if (and (eq error-p (funcall error-p-of case))
-                 (equal out (funcall output case)))
-            (incf agree)
-            (push (list (first case) out error-p) failures))))
-    (format t "~&~A: ~D of ~D lines agree (error status agrees on ~D)~%"
-            name agree total status)
+      (if (or (null (second case)) (null (funcall output case)))
+          (incf skipped)
+          (multiple-value-bind (out error-p)
+              (%run-idna function (second case) options)
+            (incf total)
+            (when (eq error-p (funcall error-p-of case))
+              (incf status))
+            (if (and (eq error-p (funcall error-p-of case))
+                     (equal out (funcall output case)))
+                (incf agree)
+                (push (list (first case) out error-p) failures)))))
+    (format t "~&~A: ~D of ~D lines agree (error status agrees on ~D, ~D skipped)~%"
+            name agree total status skipped)
     (loop for f in (reverse failures) repeat 5
           do (format t "  line ~{~S~^ ~}~%" f))
-    (values agree total)))
+    (values agree total skipped)))
 
 (deftest idna-test-v2-to-unicode
-  (multiple-value-bind (agree total)
+  (multiple-value-bind (agree total skipped)
       (%idna-conformance "toUnicode" #'idna-name-to-unicode '(:verify-dns-length)
                          #'third #'fourth)
-    (ok (= 6396 total))
+    (ok (= 6396 (+ total skipped)))
+    (ok (or (zerop skipped) (null (code-char #xD800))) "skips only without surrogates")
     (ok (= total agree))))
 
 (deftest idna-test-v2-to-ascii-n
-  (multiple-value-bind (agree total)
+  (multiple-value-bind (agree total skipped)
       (%idna-conformance "toAsciiN" #'idna-name-to-ascii '(:verify-dns-length)
                          #'fifth #'sixth)
-    (ok (= 6396 total))
+    (ok (= 6396 (+ total skipped)))
+    (ok (or (zerop skipped) (null (code-char #xD800))) "skips only without surrogates")
     (ok (= total agree))))
 
 (deftest idna-test-v2-to-ascii-t
-  (multiple-value-bind (agree total)
+  (multiple-value-bind (agree total skipped)
       (%idna-conformance "toAsciiT" #'idna-name-to-ascii '(:verify-dns-length :transitional)
                          #'seventh #'eighth)
-    (ok (= 6396 total))
+    (ok (= 6396 (+ total skipped)))
+    (ok (or (zerop skipped) (null (code-char #xD800))) "skips only without surrogates")
     (ok (= total agree))))
