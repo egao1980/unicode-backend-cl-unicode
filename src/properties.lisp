@@ -32,26 +32,45 @@
                          (setf cap nil))
                         (t (write-char (char-downcase ch) out)))))))))
 
+(defparameter *property-tests*
+  (let ((table (make-hash-table :test 'eq)))
+    (dolist (property '(:alphabetic :white-space :lowercase :uppercase :hex-digit
+                        :id-start :id-continue :xid-start :xid-continue :ideographic
+                        :bidi-mirrored :emoji :emoji-presentation :extended-pictographic
+                        :posix-blank)
+                      table)
+      (let ((test (cl-unicode:property-test (%property-alias property))))
+        (when test
+          (setf (gethash property table) test)))))
+  "Protocol keyword → cl-unicode property test, resolved once at load (#21).
+Built at load time and never written after.")
+
 (defmethod backend-binary-property-p ((backend cl-unicode-backend) code-point property)
   (declare (ignore backend))
-  (let ((name (%property-alias property)))
-    (and
-     (or (cl-unicode:has-property code-point name)
-         (cl-unicode:has-binary-property code-point name)
-         ;; try without underscores e.g. Whitespace
-         (cl-unicode:has-property code-point (remove #\_ name)))
-     t)))
+  (let ((test (gethash property *property-tests*)))
+    (if test
+        (and (funcall test code-point) t)
+        (let ((name (%property-alias property)))
+          (and
+           (or (cl-unicode:has-property code-point name)
+               (cl-unicode:has-binary-property code-point name)
+               ;; try without underscores e.g. Whitespace
+               (cl-unicode:has-property code-point (remove #\_ name)))
+           t)))))
 
 (defmethod backend-int-property ((backend cl-unicode-backend) code-point property)
   (declare (ignore backend))
   (ecase property
-    (:general-category (%kw (cl-unicode:general-category code-point)))
-    (:bidi-class (%kw (cl-unicode:bidi-class code-point)))
+    (:general-category (%general-category code-point))
+    (:bidi-class (multiple-value-call #'%keyword-of *bidi-class-keywords*
+                                      (cl-unicode:bidi-class code-point)))
     (:canonical-combining-class (cl-unicode:combining-class code-point))
-    (:block (%kw (cl-unicode:code-block code-point)))
-    (:script (%kw (cl-unicode:script code-point)))
+    (:block (multiple-value-call #'%keyword-of *block-keywords*
+                                 (cl-unicode:code-block code-point)))
+    (:script (multiple-value-call #'%keyword-of *script-keywords*
+                                  (cl-unicode:script code-point)))
     (:east-asian-width nil)
-    (:word-break (%kw (cl-unicode:word-break code-point)))))
+    (:word-break (%wb-keyword code-point))))
 
 (defmethod backend-script-extensions ((backend cl-unicode-backend) code-point)
   (list (backend-int-property backend code-point :script)))

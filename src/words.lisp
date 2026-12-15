@@ -5,7 +5,7 @@
 
 (defun %wb (code)
   "Word_Break of CODE as a keyword (:aletter, :extend, …); :other when unset."
-  (or (%kw (cl-unicode:word-break code)) :other))
+  (or (%wb-keyword code) :other))
 
 (defun %wb-ignorable-p (wb)
   (member wb '(:extend :format :zwj)))
