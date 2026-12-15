@@ -5,6 +5,42 @@
   (when string
     (intern (string-upcase string) :keyword)))
 
+;;; Property values → keywords without parsing names per call (#21).
+;;; Tables are built at load time and never written after.
+
+(defun %keyword-table (names)
+  "EQ table: cl-unicode property symbol of each of NAMES → protocol keyword."
+  (let ((table (make-hash-table :test 'eq)))
+    (dolist (name names table)
+      (multiple-value-bind (symbol known) (cl-unicode:property-symbol name)
+        (when known
+          (setf (gethash symbol table) (%kw (cl-unicode:property-name symbol))))))))
+
+(defparameter *general-category-keywords* (%keyword-table (cl-unicode:general-categories)))
+(defparameter *bidi-class-keywords* (%keyword-table (cl-unicode:bidi-classes)))
+(defparameter *script-keywords* (%keyword-table (cl-unicode:scripts)))
+(defparameter *block-keywords* (%keyword-table (cl-unicode:code-blocks)))
+(defparameter *word-break-keywords*
+  (%keyword-table '("CR" "LF" "Newline" "Extend" "ZWJ" "Regional_Indicator" "Format"
+                    "Katakana" "Hebrew_Letter" "ALetter" "Single_Quote" "Double_Quote"
+                    "MidNumLet" "MidLetter" "MidNum" "Numeric" "ExtendNumLet"
+                    "WSegSpace" "Other")))
+
+(defun %keyword-of (table &optional name symbol)
+  "Keyword for cl-unicode's (NAME SYMBOL) values: TABLE hit, else parse NAME."
+  (or (and symbol (gethash symbol table))
+      (%kw name)))
+
+(defun %general-category (code)
+  "General_Category of CODE as a keyword (:lu, :ll, …)."
+  (multiple-value-call #'%keyword-of *general-category-keywords*
+                       (cl-unicode:general-category code)))
+
+(defun %wb-keyword (code)
+  "Word_Break of CODE as a keyword, or NIL when unset."
+  (multiple-value-call #'%keyword-of *word-break-keywords*
+                       (cl-unicode:word-break code)))
+
 (defun %cps-from-string (string)
   (map 'list #'char-code (string string)))
 

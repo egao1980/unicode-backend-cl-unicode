@@ -228,6 +228,85 @@
     (ok (> (length rows) 150))
     (ok (null misses) (format nil "ICU mismatches: ~s" misses))))
 
+;;; Final_Sigma is linear (#20); property look-ups are cached (#21).
+
+(defun %bytes-consed ()
+  "Bytes consed so far, or NIL where the Lisp has no public counter."
+  #+sbcl (sb-ext:get-bytes-consed)
+  #-sbcl nil)
+
+(defun %consed (thunk)
+  "Bytes THUNK conses, or NIL where the Lisp has no counter."
+  (let ((before (%bytes-consed)))
+    (funcall thunk)
+    (let ((after (%bytes-consed)))
+      (and before after (- after before)))))
+
+(defun %repeat (unit n)
+  (let ((s (make-string n)))
+    (dotimes (i n s)
+      (setf (char s i) (char unit (mod i (length unit)))))))
+
+(deftest final-sigma-long-greek
+  ;; Each Σ only looks at its nearest non-Case_Ignorable neighbours.
+  (let* ((n 4000)
+         (input (%repeat "ΟΔΥΣΣΕΥΣ" n))
+         (lower (%repeat "οδυσσευσ" n))
+         (final (concatenate 'string (subseq lower 0 (1- n)) "ς"))
+         (title (concatenate 'string "Ο" (subseq final 1))))
+    (ok (string= (downcase input) final))
+    (ok (string= (titlecase input) title))
+    (let ((small (%consed (lambda () (downcase (subseq input 0 (/ n 4))))))
+          (large (%consed (lambda () (downcase input)))))
+      (when (and small large)
+        ;; Linear: about 4x for 4x the input; quadratic would be about 16x.
+        (ok (< large (* 8 (max small (* 250 n))))
+            (format nil "consing ~d B for ~d chars, ~d B for ~d" small (/ n 4) large n))
+        (ok (< large (* 1000 n)) (format nil "~d B for ~d chars" large n))))))
+
+(deftest-parametrize property-keywords-match-cl-unicode
+    ((reader cl-unicode-reader)
+     (#'general-category #'cl-unicode:general-category)
+     (#'script #'cl-unicode:script)
+     ((lambda (cp) (int-property cp :word-break)) #'cl-unicode:word-break)
+     ((lambda (cp) (int-property cp :bidi-class)) #'cl-unicode:bidi-class)
+     ((lambda (cp) (int-property cp :block)) #'cl-unicode:code-block))
+  (let ((misses (loop for cp from 0 below #x110000 by 13
+                      unless (<= #xD800 cp #xDFFF)
+                        unless (eq (funcall reader cp)
+                                   (let ((name (funcall cl-unicode-reader cp)))
+                                     (and name (intern (string-upcase name) :keyword))))
+                          collect cp)))
+    (ok (null misses) (format nil "mismatches at ~s" (subseq misses 0 (min 10 (length misses)))))))
+
+(deftest-parametrize binary-properties-match-cl-unicode
+    ((property name)
+     (:alphabetic "Alphabetic")
+     (:white-space "White_Space")
+     (:lowercase "Lowercase")
+     (:uppercase "Uppercase")
+     (:hex-digit "Hex_Digit")
+     (:xid-continue "XID_Continue")
+     (:ideographic "Ideographic")
+     (:extended-pictographic "Extended_Pictographic")
+     (:id-start "ID_Start")
+     (:dash "Dash"))
+  (let ((misses (loop for cp from 0 below #x110000 by 13
+                      unless (<= #xD800 cp #xDFFF)
+                        unless (eq (binary-property-p cp property)
+                                   (and (cl-unicode:has-property cp name) t))
+                          collect cp)))
+    (ok (null misses) (format nil "~s mismatches at ~s" property (subseq misses 0 (min 10 (length misses)))))))
+
+(deftest property-look-ups-do-not-cons
+  (let ((bytes (%consed (lambda ()
+                          (dotimes (i 10000)
+                            (alphabetic-p (+ #x400 (mod i 512)))
+                            (general-category (+ #x400 (mod i 512))))))))
+    (when bytes
+      ;; Parsing the property name per call costs ~300 B.
+      (ok (< bytes (* 20 10000)) (format nil "~d B for 10000 look-ups" bytes)))))
+
 ;;; cl-unicode 0.2.0 (Unicode 18.0.0): emoji data, UTS #46 rev 33 STD3 rules.
 
 (deftest emoji-properties

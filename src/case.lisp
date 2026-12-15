@@ -19,13 +19,13 @@
   (%map-string string (lambda (c) (cl-unicode:case-fold-mapping c :want-code-point-p t))))
 
 (defun %gc (code)
-  (%kw (cl-unicode:general-category code)))
+  (%general-category code))
 
 (defun %cased-p (code)
   "Unicode Cased: Lu, Ll, Lt, Other_Lowercase or Other_Uppercase."
   (or (member (%gc code) '(:lu :ll :lt))
-      (cl-unicode:has-binary-property code "Other_Lowercase")
-      (cl-unicode:has-binary-property code "Other_Uppercase")))
+      (funcall (load-time-value (cl-unicode:property-test "Other_Lowercase" :errorp t)) code)
+      (funcall (load-time-value (cl-unicode:property-test "Other_Uppercase" :errorp t)) code)))
 
 (defun %case-ignorable-p (code)
   "Unicode Case_Ignorable: Mn Me Cf Lm Sk, or Word_Break MidLetter / MidNumLet / Single_Quote."
@@ -38,14 +38,20 @@
     (or (member gc '(:lu :ll :lt :lo :nd :nl :no :sm :sc :sk :so :co))
         (and (eq gc :lm) (%cased-p code)))))
 
+(defun %cased-neighbour-p (string i step)
+  "From I, step by STEP (-1 or 1) over Case_Ignorable chars: is the first other char Cased?
+Stops at that char, so each Final_Sigma check is linear in the gap it skips (#20)."
+  (let ((n (length string)))
+    (do ((j (+ i step) (+ j step)))
+        ((not (< -1 j n)) nil)
+      (let ((code (char-code (char string j))))
+        (unless (%case-ignorable-p code)
+          (return (%cased-p code)))))))
+
 (defun %final-sigma-p (string i)
   "Final_Sigma context (Unicode 3.13) for the char at I."
-  (flet ((cased-from (indices)
-           (loop for j in indices
-                 for code = (char-code (char string j))
-                 unless (%case-ignorable-p code) return (%cased-p code))))
-    (and (cased-from (loop for j downfrom (1- i) to 0 collect j))
-         (not (cased-from (loop for j from (1+ i) below (length string) collect j))))))
+  (and (%cased-neighbour-p string i -1)
+       (not (%cased-neighbour-p string i 1))))
 
 (defun %full-mapping (code mapper)
   (or (%mapping-cps (funcall mapper code :want-special-p t)) (list code)))
