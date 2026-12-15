@@ -1,9 +1,12 @@
 (defsystem "unicode-backend-cl-unicode"
-  :version "0.2.5"
+  :version "0.3.0"
   :description "unicode-protocol backend over cl-unicode (properties, normalize, case, IDNA)"
   :author "Nikolai Matiushev"
   :license "MIT"
-  :depends-on ("unicode-protocol" (:version "cl-unicode" "0.3.1"))
+  :depends-on ("unicode-protocol"
+               (:version "cl-unicode" "0.3.2")
+               ;; UTS #46 (IdnaTestV2.txt 18.0.0 conformant)
+               (:version "cl-idna" "0.2.0"))
 
   :serial t
   :pathname "src"
@@ -25,7 +28,8 @@
                (:file "backend-test")
                (:static-file "fixtures/titlecase-icu.sexp")
                (:static-file "fixtures/case-icu.sexp")
-               (:static-file "fixtures/property-icu.sexp"))
+               (:static-file "fixtures/property-icu.sexp")
+               (:static-file "fixtures/IdnaTestV2-18.0.0.txt"))
   :perform (test-op (o c)
              (unless (symbol-call :rove :run c)
                (error "tests failed for ~A" (component-name c)))))
