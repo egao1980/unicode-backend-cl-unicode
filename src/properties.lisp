@@ -17,7 +17,6 @@
     (:emoji "Emoji")
     (:emoji-presentation "Emoji_Presentation")
     (:extended-pictographic "Extended_Pictographic")
-    (:posix-blank "Blank")
     (otherwise
      ;; :foo-bar → "Foo_Bar"
      (with-output-to-string (out)
@@ -32,17 +31,23 @@
                          (setf cap nil))
                         (t (write-char (char-downcase ch) out)))))))))
 
+(defun %posix-blank-p (code-point)
+  "UTS #18 Annex C blank: \\p{gc=Space_Separator} plus U+0009 (ICU UCHAR_POSIX_BLANK).
+POSIX blank is not a UCD property, so cl-unicode has no table for it (#26)."
+  (or (= code-point 9)
+      (eq (%general-category code-point) :zs)))
+
 (defparameter *property-tests*
   (let ((table (make-hash-table :test 'eq)))
     (dolist (property '(:alphabetic :white-space :lowercase :uppercase :hex-digit
                         :id-start :id-continue :xid-start :xid-continue :ideographic
-                        :bidi-mirrored :emoji :emoji-presentation :extended-pictographic
-                        :posix-blank)
-                      table)
+                        :bidi-mirrored :emoji :emoji-presentation :extended-pictographic))
       (let ((test (cl-unicode:property-test (%property-alias property))))
         (when test
-          (setf (gethash property table) test)))))
-  "Protocol keyword → cl-unicode property test, resolved once at load (#21).
+          (setf (gethash property table) test))))
+    (setf (gethash :posix-blank table) #'%posix-blank-p)
+    table)
+  "Protocol keyword → property test, resolved once at load (#21).
 Built at load time and never written after.")
 
 (defmethod backend-binary-property-p ((backend cl-unicode-backend) code-point property)
