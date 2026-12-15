@@ -1,7 +1,7 @@
 (in-package #:unicode-backend-cl-unicode)
 
-;;; UAX #29 word boundaries over cl-unicode's Word_Break property.
-;;; Used by titlecase. cl-unicode has no Extended_Pictographic data, so WB3c is left out.
+;;; UAX #29 word boundaries over cl-unicode's Word_Break and
+;;; Extended_Pictographic (cl-unicode >= 0.2.0). Used by titlecase.
 
 (defun %wb (code)
   "Word_Break of CODE as a keyword (:aletter, :extend, …); :other when unset."
@@ -18,6 +18,14 @@
 
 (defun %word-break-props (string)
   (map 'simple-vector (lambda (c) (%wb (char-code c))) string))
+
+(defun %ext-pict-flags (string)
+  "Extended_Pictographic of each char of STRING (for WB3c)."
+  (let ((test (load-time-value
+               (cl-unicode:property-test "Extended_Pictographic" :errorp t))))
+    (map 'simple-vector
+         (lambda (c) (and (funcall test (char-code c)) t))
+         string)))
 
 (defun %wb-before (props i)
   "Index of the last non-ignorable char before I (WB4), or NIL."
@@ -39,13 +47,14 @@
         count t into n
         finally (return (oddp n))))
 
-(defun %word-boundary-p (props i)
+(defun %word-boundary-p (props i &optional pict)
   "UAX #29 WB3–WB999: is there a word boundary between chars I-1 and I?"
   (let ((a (svref props (1- i)))
         (b (svref props i)))
     (cond
       ((and (eq a :cr) (eq b :lf)) nil)                                    ; WB3
       ((or (member a '(:newline :cr :lf)) (member b '(:newline :cr :lf))) t) ; WB3a/b
+      ((and pict (eq a :zwj) (svref pict i)) nil)                         ; WB3c
       ((and (eq a :wsegspace) (eq b :wsegspace)) nil)                      ; WB3d
       ((%wb-ignorable-p b) nil)                                            ; WB4
       (t
@@ -87,10 +96,11 @@
 (defun %word-boundaries (string)
   "Word boundary offsets of STRING, from 0 to its length (UAX #29)."
   (let* ((props (%word-break-props string))
+         (pict (%ext-pict-flags string))
          (n (length props)))
     (if (zerop n)
         (list 0)
         (append (list 0)
                 (loop for i from 1 below n
-                      when (%word-boundary-p props i) collect i)
+                      when (%word-boundary-p props i pict) collect i)
                 (list n)))))

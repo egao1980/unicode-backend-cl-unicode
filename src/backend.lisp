@@ -6,7 +6,7 @@
 (defvar *cl-unicode-backend* nil)
 
 (defmethod backend-capabilities ((backend cl-unicode-backend))
-  '(:properties :normalize :casefold :idna :script :char-name))
+  '(:properties :normalize :casefold :idna :script :char-name :emoji))
 
 (defun use-cl-unicode-backend (&optional (backend (or *cl-unicode-backend*
                                                       (setf *cl-unicode-backend*

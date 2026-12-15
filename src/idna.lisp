@@ -123,24 +123,24 @@
         while pos))
 
 (defun %idna-map-cps (cps &key transitional std3)
+  "UTS #46 mapping step. Since Unicode 16.0 (rev 33) the table has no
+STD3 statuses: STD3 is a validity check (%STD3-VALID-P), so STD3 is
+ignored here."
+  (declare (ignore std3))
   (let ((+ignored+ (cl-unicode:property-symbol "ignored"))
         (+deviation+ (cl-unicode:property-symbol "deviation"))
         (+valid+ (cl-unicode:property-symbol "valid"))
-        (+mapped+ (cl-unicode:property-symbol "mapped"))
-        (+disallowed-std3-valid+ (cl-unicode:property-symbol "disallowed_STD3_valid"))
-        (+disallowed-std3-mapped+ (cl-unicode:property-symbol "disallowed_STD3_mapped")))
+        (+mapped+ (cl-unicode:property-symbol "mapped")))
     (loop for code-point in cps
           for mapping = (cl-unicode:idna-mapping code-point)
           for status = (car mapping)
           unless (eql status +ignored+)
             nconc (cond
                     ((or (eql status +valid+)
-                         (and (not transitional) (eql status +deviation+))
-                         (and (not std3) (eql status +disallowed-std3-valid+)))
+                         (and (not transitional) (eql status +deviation+)))
                      (list code-point))
                     ((or (and transitional (eql status +deviation+))
-                         (eql status +mapped+)
-                         (and (not std3) (eql status +disallowed-std3-mapped+)))
+                         (eql status +mapped+))
                      (let ((mapped (cadr mapping)))
                        (cond ((null mapped) nil)
                              ;; copy: NCONC must not splice the shared table entry
@@ -149,6 +149,13 @@
                     (t (error 'unicode-idna-error
                               :message (format nil "disallowed code point U+~X" code-point)
                               :code-point code-point))))))
+
+(defun %std3-valid-p (code-point)
+  "UseSTD3ASCIIRules: an ASCII code point must be a-z, 0-9 or U+002D."
+  (or (>= code-point #x80)
+      (<= #x61 code-point #x7A)
+      (<= #x30 code-point #x39)
+      (= code-point #x2D)))
 
 (defun %mark-p (cp)
   (member (cl-unicode:general-category cp) '("Mn" "Mc" "Me") :test #'string=))
@@ -173,15 +180,19 @@
     (when (and label (%mark-p (first label)))
       (error 'unicode-idna-error :message "label begins with combining mark"))
     (let ((+deviation+ (cl-unicode:property-symbol "deviation"))
-          (+valid+ (cl-unicode:property-symbol "valid"))
-          (+disallowed-std3-valid+ (cl-unicode:property-symbol "disallowed_STD3_valid")))
+          (+valid+ (cl-unicode:property-symbol "valid")))
+      (when std3
+        (let ((bad (find-if-not #'%std3-valid-p label)))
+          (when bad
+            (error 'unicode-idna-error
+                   :message (format nil "U+~4,'0X not allowed by STD3 rules" bad)
+                   :code-point bad))))
       (when (find-if
              (lambda (c)
                (let ((status (car (cl-unicode:idna-mapping c))))
-                 (not (or (and (not std3) (eql status +disallowed-std3-valid+))
-                          (if (or (not transitional) punycoded-p)
-                              (or (eql status +valid+) (eql status +deviation+))
-                              (eql status +valid+))))))
+                 (not (if (or (not transitional) punycoded-p)
+                          (or (eql status +valid+) (eql status +deviation+))
+                          (eql status +valid+)))))
              label)
         (error 'unicode-idna-error :message "label has invalid IDNA status")))
     (values code-points label)))

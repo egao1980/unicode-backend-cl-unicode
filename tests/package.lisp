@@ -189,3 +189,79 @@
             (- (length rows) (length misses)) (length rows))
     (ok (> (length rows) 50))
     (ok (null misses) (format nil "ICU mismatches: ~s" misses))))
+
+;;; Upcase / downcase (#12): full SpecialCasing mappings and Final_Sigma, as ICU root.
+
+(deftest-parametrize upcase-downcase-full-mappings
+    ((input upcased downcased)
+     ("Straße" "STRASSE" "straße")
+     ("ﬁsh" "FISH" "ﬁsh")
+     ("İ" "İ" "i̇")
+     ("ŉ" "ʼN" "ŉ")
+     ("ΟΔΟΣ" "ΟΔΟΣ" "οδος")
+     ("ΟΔΟΣ ΑΣ" "ΟΔΟΣ ΑΣ" "οδος ας")
+     ("Σ" "Σ" "σ")
+     ("ΑΣ'" "ΑΣ'" "ας'")
+     ("ΑΣ'Β" "ΑΣ'Β" "ασ'β")
+     ("ᾳ" "ΑΙ" "ᾳ")
+     ("" "" ""))
+  (ok (string= (upcase input) upcased) (format nil "upcase ~a" input))
+  (ok (string= (downcase input) downcased) (format nil "downcase ~a" input)))
+
+(defun %case-icu-rows ()
+  (with-open-file (in (asdf:system-relative-pathname
+                       "unicode-backend-cl-unicode/tests"
+                       "tests/fixtures/case-icu.sexp")
+                      :external-format :utf-8)
+    (with-standard-io-syntax (read in))))
+
+(deftest upcase-downcase-icu-parity
+  ;; Frozen ICU4C u_strToUpper / u_strToLower output (tests/fixtures/gen-case-icu.lisp).
+  (let* ((rows (%case-icu-rows))
+         (misses (loop for (input up down) in rows
+                       for got-up = (upcase input)
+                       for got-down = (downcase input)
+                       unless (and (string= got-up up) (string= got-down down))
+                         collect (list input up got-up down got-down))))
+    (format t "~&upcase/downcase vs ICU: ~d of ~d agree~%"
+            (- (length rows) (length misses)) (length rows))
+    (ok (> (length rows) 150))
+    (ok (null misses) (format nil "ICU mismatches: ~s" misses))))
+
+;;; cl-unicode 0.2.0 (Unicode 18.0.0): emoji data, UTS #46 rev 33 STD3 rules.
+
+(deftest emoji-properties
+  (ok (member :emoji (backend-capabilities *unicode-backend*)))
+  (ok (extended-pictographic-p (code-char #x1F600)))
+  (ok (extended-pictographic-p (code-char #xA9)))
+  (ok (not (extended-pictographic-p #\A)))
+  (ok (emoji-p (code-char #x1F600)))
+  (ok (emoji-p #\#))
+  (ok (not (emoji-p #\A)))
+  (ok (emoji-presentation-p (code-char #x231A)))
+  (ok (not (emoji-presentation-p #\#))))
+
+(deftest unicode-18-data
+  (ok (eq (script (code-char #x10D40)) :garay))
+  (ok (search "SHAKING FACE" (unicode-name (code-char #x1FAE8))))
+  (ok (string= (downcase (%s #x1C89)) (%s #x1C8A))))
+
+(deftest-parametrize titlecase-zwj-sequences
+    ((input expected)
+     ;; WB3c: ZWJ × Extended_Pictographic keeps the sequence in one word
+     ((%s #x1F469 #x200D #x1F680 #x20 #x6F #x6B) (%s #x1F469 #x200D #x1F680 #x20 #x4F #x6B))
+     ((%s #x61 #x200D #x2764 #x62) (%s #x41 #x200D #x2764 #x42)))
+  (ok (string= (titlecase input) expected) input))
+
+(deftest-parametrize idna-std3-rules
+    ((name ascii-std3 ascii-no-std3)
+     ("a_b.com" nil "a_b.com")
+     ((%s #x61 #xFF3F #x62 #x2E #x63 #x6F #x6D) nil "a_b.com")
+     ((%s #x2474 #x2E #x63 #x6F #x6D) nil "(1).com")
+     ("A-B.com" "a-b.com" "a-b.com")
+     ("bücher.de" "xn--bcher-kva.de" "xn--bcher-kva.de"))
+  (if ascii-std3
+      (ok (string= (idna-name-to-ascii name) ascii-std3) name)
+      (ok (signals (idna-name-to-ascii name) 'unicode-idna-error) name))
+  (ok (string= (idna-name-to-ascii name :options '(:no-std3)) ascii-no-std3)
+      (format nil "~a :no-std3" name)))

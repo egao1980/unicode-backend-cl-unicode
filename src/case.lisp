@@ -18,14 +18,6 @@
   (declare (ignore backend))
   (%map-string string (lambda (c) (cl-unicode:case-fold-mapping c :want-code-point-p t))))
 
-(defmethod backend-downcase ((backend cl-unicode-backend) string &key)
-  (declare (ignore backend))
-  (%map-string string (lambda (c) (cl-unicode:lowercase-mapping c :want-code-point-p t))))
-
-(defmethod backend-upcase ((backend cl-unicode-backend) string &key)
-  (declare (ignore backend))
-  (%map-string string (lambda (c) (cl-unicode:uppercase-mapping c :want-code-point-p t))))
-
 (defun %gc (code)
   (%kw (cl-unicode:general-category code)))
 
@@ -62,6 +54,29 @@
   (dolist (cp cps)
     (write-char (code-char cp) out)))
 
+(defun %write-lower (string i out)
+  "Full lowercase of the char at I, Final_Sigma included."
+  (let ((code (char-code (char string i))))
+    (%write-cps (if (and (= code #x3a3) (%final-sigma-p string i))
+                    (list #x3c2)
+                    (%full-mapping code #'cl-unicode:lowercase-mapping))
+                out)))
+
+(defmethod backend-downcase ((backend cl-unicode-backend) string &key)
+  "ICU root toLower: full SpecialCasing mappings and Final_Sigma."
+  (declare (ignore backend))
+  (let ((string (string string)))
+    (with-output-to-string (out)
+      (dotimes (i (length string))
+        (%write-lower string i out)))))
+
+(defmethod backend-upcase ((backend cl-unicode-backend) string &key)
+  "ICU root toUpper: full SpecialCasing mappings (ß → SS)."
+  (declare (ignore backend))
+  (with-output-to-string (out)
+    (loop for c across (string string)
+          do (%write-cps (%full-mapping (char-code c) #'cl-unicode:uppercase-mapping) out))))
+
 (defun %titlecase-word (string start end out)
   "ICU root toTitle on one word [START, END): copy up to the first title-start char,
 titlecase it, lowercase the rest (full mappings, Final_Sigma)."
@@ -75,11 +90,7 @@ titlecase it, lowercase the rest (full mappings, Final_Sigma)."
                                      #'cl-unicode:titlecase-mapping)
                       out)
           (loop for i from (1+ title) below end
-                for code = (char-code (char string i))
-                do (%write-cps (if (and (= code #x3a3) (%final-sigma-p string i))
-                                   (list #x3c2)
-                                   (%full-mapping code #'cl-unicode:lowercase-mapping))
-                               out))))))
+                do (%write-lower string i out))))))
 
 (defmethod backend-titlecase ((backend cl-unicode-backend) string &key)
   (declare (ignore backend))
