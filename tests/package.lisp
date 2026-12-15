@@ -155,3 +155,37 @@
   (ok (string= (idna-name-to-ascii name) ascii))
   (ok (string= (idna-name-to-unicode ascii) (normalize name :form :nfc)))
   (ok (string= (idna-map "") "")))
+
+;;; Titlecase (#11): word starts only, as ICU u_strToTitle / sb-unicode:titlecase.
+
+(deftest-parametrize titlecase-word-starts
+    ((input expected)
+     ("abc def" "Abc Def")
+     ("HELLO WORLD" "Hello World")
+     ("don't stop" "Don't Stop")
+     ("x-ray vision" "X-Ray Vision")
+     ("3.14 pi" "3.14 Pi")
+     ("(parens) [brackets]" "(Parens) [Brackets]")
+     ("ß straße" "Ss Straße")
+     ("ΟΔΟΣ ΑΣ" "Οδος Ας")
+     ("" ""))
+  (ok (string= (titlecase input) expected) input))
+
+(defun %titlecase-icu-rows ()
+  (with-open-file (in (asdf:system-relative-pathname
+                       "unicode-backend-cl-unicode/tests"
+                       "tests/fixtures/titlecase-icu.sexp")
+                      :external-format :utf-8)
+    (with-standard-io-syntax (read in))))
+
+(deftest titlecase-icu-parity
+  ;; Frozen ICU4C u_strToTitle output (tests/fixtures/gen-titlecase-icu.lisp).
+  (let* ((rows (%titlecase-icu-rows))
+         (misses (loop for (input expected) in rows
+                       for got = (titlecase input)
+                       unless (string= got expected)
+                         collect (list input expected got))))
+    (format t "~&titlecase vs ICU: ~d of ~d agree~%"
+            (- (length rows) (length misses)) (length rows))
+    (ok (> (length rows) 50))
+    (ok (null misses) (format nil "ICU mismatches: ~s" misses))))

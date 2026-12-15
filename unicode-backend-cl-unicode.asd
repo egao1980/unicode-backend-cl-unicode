@@ -1,5 +1,5 @@
 (defsystem "unicode-backend-cl-unicode"
-  :version "0.1.2"
+  :version "0.1.3"
   :description "unicode-protocol backend over cl-unicode (properties, normalize, case, IDNA)"
   :author "Nikolai Matiushev"
   :license "MIT"
@@ -12,6 +12,7 @@
                (:file "backend")
                (:file "properties")
                (:file "normalize")
+               (:file "words")
                (:file "case")
                (:file "idna"))
   :in-order-to ((test-op (test-op "unicode-backend-cl-unicode/tests"))))
@@ -21,7 +22,8 @@
   :pathname "tests"
   :serial t
   :components ((:file "package")
-               (:file "backend-test"))
+               (:file "backend-test")
+               (:static-file "fixtures/titlecase-icu.sexp"))
   :perform (test-op (o c)
              (unless (symbol-call :rove :run c)
                (error "tests failed for ~A" (component-name c)))))
