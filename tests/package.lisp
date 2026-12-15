@@ -360,6 +360,34 @@
     (ok (null misses) (format nil "~d mismatches, first ~s" (length misses)
                               (subseq misses 0 (min 10 (length misses)))))))
 
+;;; XID_Start / XID_Continue / ID_* / Default_Ignorable_Code_Point vs ICU over the
+;;; whole code space (#30). Frozen in tests/fixtures/property-icu.sexp
+;;; (generator: tests/fixtures/gen-property-icu.lisp).
+(defun %property-icu-rows ()
+  (with-open-file (in (asdf:system-relative-pathname
+                       "unicode-backend-cl-unicode/tests"
+                       "tests/fixtures/property-icu.sexp"))
+    (with-standard-io-syntax (read in))))
+
+(deftest property-icu-parity
+  (let ((rows (%property-icu-rows)))
+    (ok (>= (length rows) 5))
+    (loop for (property . ranges) in rows
+          for expected = (make-array #x110000 :element-type 'bit :initial-element 0)
+          do (loop for (from . to) in ranges
+                   do (fill expected 1 :start from :end (1+ to)))
+             (let ((misses (loop for cp from 0 below #x110000
+                                 unless (<= #xD800 cp #xDFFF)
+                                   unless (eq (binary-property-p cp property)
+                                              (= 1 (sbit expected cp)))
+                                     collect cp)))
+               (format t "~&~(~a~) vs ICU: ~d of ~d scalar values agree~%"
+                       property (- (- #x110000 #x800) (length misses)) (- #x110000 #x800))
+               (ok (null misses)
+                   (format nil "~(~a~): ~d mismatches, first ~{U+~4,'0X~^ ~}"
+                           property (length misses)
+                           (subseq misses 0 (min 10 (length misses)))))))))
+
 (deftest unicode-18-data
   (ok (eq (script (code-char #x10D40)) :garay))
   (ok (search "SHAKING FACE" (unicode-name (code-char #x1FAE8))))
