@@ -24,4 +24,4 @@
 ;;; the project files this lock was resolved from
 (:inputs
  (("unicode-backend-cl-unicode.asd"
-   "sha256:41db60014417439de4194044a249ad6c419bb35a89f2f320df87eb6cba0f9000")))
+   "sha256:d20696d73e82f15ae8f5c231bb499f6202876ab49ab75a54d6f2a76edd7da20e")))

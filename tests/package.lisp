@@ -331,6 +331,35 @@
   (ok (eq (funcall predicate (code-char code)) expected)
       (format nil "~a U+~4,'0X" predicate code)))
 
+;;; UTS #18 Annex C blank = \p{gc=Space_Separator} + U+0009 (#26).
+;;; ICU 79.1 (cl-stack-icu 79.1.2) u_hasBinaryProperty UCHAR_POSIX_BLANK, all of 0..10FFFF:
+;;;   (loop for cp to #x10FFFF when (plusp (cl-stack-icu:u-has-binary-property cp p)) collect cp)
+(defparameter *posix-blank-icu*
+  '(#x0009 #x0020 #x00A0 #x1680 #x2000 #x2001 #x2002 #x2003 #x2004 #x2005 #x2006
+    #x2007 #x2008 #x2009 #x200A #x202F #x205F #x3000))
+
+(deftest-parametrize posix-blank
+    ((code expected)
+     (#x20 t)
+     (#x09 t)
+     (#xA0 t)
+     (#x3000 t)
+     (#x0A nil)
+     (#x41 nil)
+     (#x2028 nil)
+     (#x200B nil)
+     (#x180E nil))
+  (ok (eq (blank-p (code-char code)) expected) (format nil "U+~4,'0X" code)))
+
+(deftest posix-blank-icu-parity
+  (let ((misses (loop for cp from 0 below #x110000
+                      unless (<= #xD800 cp #xDFFF)
+                        unless (eq (blank-p cp)
+                                   (and (member cp *posix-blank-icu*) t))
+                          collect cp)))
+    (ok (null misses) (format nil "~d mismatches, first ~s" (length misses)
+                              (subseq misses 0 (min 10 (length misses)))))))
+
 (deftest unicode-18-data
   (ok (eq (script (code-char #x10D40)) :garay))
   (ok (search "SHAKING FACE" (unicode-name (code-char #x1FAE8))))
