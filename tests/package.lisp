@@ -227,3 +227,41 @@
             (- (length rows) (length misses)) (length rows))
     (ok (> (length rows) 150))
     (ok (null misses) (format nil "ICU mismatches: ~s" misses))))
+
+;;; cl-unicode 0.2.0 (Unicode 18.0.0): emoji data, UTS #46 rev 33 STD3 rules.
+
+(deftest emoji-properties
+  (ok (member :emoji (backend-capabilities *unicode-backend*)))
+  (ok (extended-pictographic-p (code-char #x1F600)))
+  (ok (extended-pictographic-p (code-char #xA9)))
+  (ok (not (extended-pictographic-p #\A)))
+  (ok (emoji-p (code-char #x1F600)))
+  (ok (emoji-p #\#))
+  (ok (not (emoji-p #\A)))
+  (ok (emoji-presentation-p (code-char #x231A)))
+  (ok (not (emoji-presentation-p #\#))))
+
+(deftest unicode-18-data
+  (ok (eq (script (code-char #x10D40)) :garay))
+  (ok (search "SHAKING FACE" (unicode-name (code-char #x1FAE8))))
+  (ok (string= (downcase (%s #x1C89)) (%s #x1C8A))))
+
+(deftest-parametrize titlecase-zwj-sequences
+    ((input expected)
+     ;; WB3c: ZWJ × Extended_Pictographic keeps the sequence in one word
+     ((%s #x1F469 #x200D #x1F680 #x20 #x6F #x6B) (%s #x1F469 #x200D #x1F680 #x20 #x4F #x6B))
+     ((%s #x61 #x200D #x2764 #x62) (%s #x41 #x200D #x2764 #x42)))
+  (ok (string= (titlecase input) expected) input))
+
+(deftest-parametrize idna-std3-rules
+    ((name ascii-std3 ascii-no-std3)
+     ("a_b.com" nil "a_b.com")
+     ((%s #x61 #xFF3F #x62 #x2E #x63 #x6F #x6D) nil "a_b.com")
+     ((%s #x2474 #x2E #x63 #x6F #x6D) nil "(1).com")
+     ("A-B.com" "a-b.com" "a-b.com")
+     ("bücher.de" "xn--bcher-kva.de" "xn--bcher-kva.de"))
+  (if ascii-std3
+      (ok (string= (idna-name-to-ascii name) ascii-std3) name)
+      (ok (signals (idna-name-to-ascii name) 'unicode-idna-error) name))
+  (ok (string= (idna-name-to-ascii name :options '(:no-std3)) ascii-no-std3)
+      (format nil "~a :no-std3" name)))

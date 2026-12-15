@@ -1,9 +1,9 @@
 (defsystem "unicode-backend-cl-unicode"
-  :version "0.1.4"
+  :version "0.2.0"
   :description "unicode-protocol backend over cl-unicode (properties, normalize, case, IDNA)"
   :author "Nikolai Matiushev"
   :license "MIT"
-  :depends-on ("unicode-protocol" "cl-unicode")
+  :depends-on ("unicode-protocol" (:version "cl-unicode" "0.2.0"))
 
   :serial t
   :pathname "src"
