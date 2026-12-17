@@ -4,9 +4,11 @@
 
 Implements `:properties` `:normalize` `:casefold` `:idna` `:script` `:char-name` `:emoji`.
 
+Property values are keywords of the long name, hyphenated as in unicode-backend-sbcl: `(script #x1400)` → `:canadian-aboriginal`, `(unicode-block #\A)` → `:basic-latin`, Word_Break `:single-quote` (0.3.x: `:canadian_aboriginal`, `:|BASIC LATIN|`, `:single_quote`).
+
 Data: cl-unicode **0.3.2** (Unicode 18.0.0, emoji properties, all NR2 character names, packed property tables). XID_Start, XID_Continue, ID_*, Default_Ignorable_Code_Point: ICU parity over the whole code space. Case mapping: full SpecialCasing + Final_Sigma (ICU root parity). Titlecase: UAX #29 word starts incl. WB3c. IDNA: UTS #46 by [`cl-idna`](https://github.com/egao1980/cl-idna) 0.2.0; all 6396 lines of IdnaTestV2.txt 18.0.0 agree (toUnicode, toAsciiN, toAsciiT).
 
-IDNA options (keywords in `:options`): `:transitional`, `:no-std3`, `:no-check-hyphens`, `:no-check-bidi`, `:no-check-joiners`, `:verify-dns-length` (off by default: `a..b` and long labels pass). Errors signal `unicode-idna-error`; restarts `continue` (the UTS #46 result despite the errors) and `use-value`. `idna-map` is UTS #46 step 1 only: disallowed code points stay for validation to report.
+IDNA options (keywords in `:options`): `:transitional`, `:no-std3`, `:no-check-hyphens`, `:no-check-bidi`, `:no-check-joiners`, `:verify-dns-length` (off by default: `a..b` and long labels pass). Errors signal `unicode-idna-error`; restarts `continue` (the UTS #46 result despite the errors) and `use-value`. `idna-map` is UTS #46 step 1, as the ICU backends answer it: a disallowed code point signals `unicode-idna-error`, and with `:std3` so does ASCII other than a-z, 0-9, `-` and `.` in the result; `continue` keeps the code point.
 
 ```lisp
 (asdf:load-system "unicode-backend-cl-unicode")

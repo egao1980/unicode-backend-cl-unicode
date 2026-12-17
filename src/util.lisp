@@ -1,9 +1,12 @@
 (in-package #:unicode-backend-cl-unicode)
 
 (defun %kw (string)
-  "\"Lu\" → :lu ; NIL → NIL."
+  "\"Lu\" → :lu, \"Basic Latin\" → :basic-latin, \"Single_Quote\" → :single-quote;
+NIL → NIL. Multi-word values are hyphenated, as in unicode-backend-sbcl."
   (when string
-    (intern (string-upcase string) :keyword)))
+    (intern (substitute-if #\- (lambda (c) (member c '(#\Space #\_)))
+                           (string-upcase string))
+            :keyword)))
 
 ;;; Property values → keywords without parsing names per call (#21).
 ;;; Tables are built at load time and never written after.

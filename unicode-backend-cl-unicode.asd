@@ -1,5 +1,5 @@
 (defsystem "unicode-backend-cl-unicode"
-  :version "0.3.0"
+  :version "0.4.0"
   :description "unicode-protocol backend over cl-unicode (properties, normalize, case, IDNA)"
   :author "Nikolai Matiushev"
   :license "MIT"
