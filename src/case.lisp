@@ -30,7 +30,7 @@
 (defun %case-ignorable-p (code)
   "Unicode Case_Ignorable: Mn Me Cf Lm Sk, or Word_Break MidLetter / MidNumLet / Single_Quote."
   (or (member (%gc code) '(:mn :me :cf :lm :sk))
-      (member (%wb code) '(:midletter :midnumlet :single_quote))))
+      (member (%wb code) '(:midletter :midnumlet :single-quote))))
 
 (defun %title-start-p (code)
   "ICU's titlecase start: letter, number, symbol or private use; Lm only when cased."

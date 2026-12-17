@@ -11,10 +11,10 @@
   (member wb '(:extend :format :zwj)))
 
 (defun %ahletter-p (wb)
-  (member wb '(:aletter :hebrew_letter)))
+  (member wb '(:aletter :hebrew-letter)))
 
 (defun %midnumletq-p (wb)
-  (member wb '(:midnumlet :single_quote)))
+  (member wb '(:midnumlet :single-quote)))
 
 (defun %word-break-props (string)
   (map 'simple-vector (lambda (c) (%wb (char-code c))) string))
@@ -43,7 +43,7 @@
 (defun %ri-odd-run-p (props index)
   "True when an odd number of Regional_Indicator chars (WB4 skipped) ends at INDEX."
   (loop for j = index then (%wb-before props j)
-        while (and j (eq (svref props j) :regional_indicator))
+        while (and j (eq (svref props j) :regional-indicator))
         count t into n
         finally (return (oddp n))))
 
@@ -73,11 +73,11 @@
                    (%ahletter-p b2))                                              ; WB6
               (and (%ahletter-p a2) (or (eq a :midletter) (%midnumletq-p a))
                    (%ahletter-p b))                                               ; WB7
-              (and (eq a :hebrew_letter) (eq b :single_quote))                    ; WB7a
-              (and (eq a :hebrew_letter) (eq b :double_quote)
-                   (eq b2 :hebrew_letter))                                        ; WB7b
-              (and (eq a2 :hebrew_letter) (eq a :double_quote)
-                   (eq b :hebrew_letter))                                         ; WB7c
+              (and (eq a :hebrew-letter) (eq b :single-quote))                    ; WB7a
+              (and (eq a :hebrew-letter) (eq b :double-quote)
+                   (eq b2 :hebrew-letter))                                        ; WB7b
+              (and (eq a2 :hebrew-letter) (eq a :double-quote)
+                   (eq b :hebrew-letter))                                         ; WB7c
               (and (eq a :numeric) (eq b :numeric))                               ; WB8
               (and (%ahletter-p a) (eq b :numeric))                               ; WB9
               (and (eq a :numeric) (%ahletter-p b))                               ; WB10
@@ -90,7 +90,7 @@
                    (eq b :extendnumlet))                                          ; WB13a
               (and (eq a :extendnumlet)
                    (or (%ahletter-p b) (member b '(:numeric :katakana))))         ; WB13b
-              (and (eq b :regional_indicator)
+              (and (eq b :regional-indicator)
                    (%ri-odd-run-p props ia)))))))))                               ; WB15/16
 
 (defun %word-boundaries (string)

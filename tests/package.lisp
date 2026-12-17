@@ -38,6 +38,21 @@
 (deftest script-keywords
   (ok (eq (script #\A) :latin)))
 
+;;; #37: multi-word values are hyphenated, as unicode-backend-sbcl spells them
+(deftest-parametrize hyphenated-property-keywords
+    ((reader code-point expected)
+     (#'script #x1400 :canadian-aboriginal)
+     (#'unicode-block #x41 :basic-latin)
+     (#'unicode-block #x1400 :unified-canadian-aboriginal-syllabics)
+     ((lambda (cp) (int-property cp :block)) #x100 :latin-extended-a)
+     ((lambda (cp) (int-property cp :word-break)) #x27 :single-quote)
+     ((lambda (cp) (int-property cp :word-break)) #x5D0 :hebrew-letter)
+     ((lambda (cp) (int-property cp :word-break)) #x1F1E6 :regional-indicator)
+     (#'general-category #x41 :lu)
+     ((lambda (cp) (int-property cp :bidi-class)) #x5D0 :r))
+  (ok (eq (funcall reader code-point) expected)
+      (format nil "U+~4,'0X ~s" code-point expected)))
+
 (deftest nfc-nfd
   (let* ((decomp (%s #x65 #x301))
          (comp (string (code-char #x00E9))))
@@ -275,7 +290,9 @@
                       unless (<= #xD800 cp #xDFFF)
                         unless (eq (funcall reader cp)
                                    (let ((name (funcall cl-unicode-reader cp)))
-                                     (and name (intern (string-upcase name) :keyword))))
+                                     (and name (intern (substitute-if #\- (lambda (c) (member c '(#\Space #\_)))
+                                                                      (string-upcase name))
+                                                       :keyword))))
                           collect cp)))
     (ok (null misses) (format nil "mismatches at ~s" (subseq misses 0 (min 10 (length misses)))))))
 
@@ -461,11 +478,35 @@
              (unicode-idna-error (c) c))))
     (ok (search "U1" (unicode-error-message c)))))
 
-(deftest idna-map-keeps-disallowed
-  ;; UTS #46 rev 33 step 1: disallowed code points stay; validation reports them
-  (ok (string= (idna-map (%s #x41 #xFFFF)) (%s #x61 #xFFFF)))
-  (ok (string= (idna-map (%s #x1E9E) :transitional t) "ss"))
-  (ok (string= (idna-map (%s #xDF)) (%s #xDF))))
+(deftest-parametrize idna-map-signals-disallowed
+    ((input std3 kept)
+     ;; as 0.2.x and the ICU backends: disallowed code points signal
+     ((%s #x41 #xFFFF) nil (%s #x61 #xFFFF))
+     ((%s #x61 #x2488 #x63) nil (%s #x61 #x2488 #x63))
+     ;; :std3: ASCII other than a-z 0-9 - . in the result signals
+     ("a/b" t "a/b")
+     ("b@c.org" t "b@c.org")
+     ("ex ample" t "ex ample")
+     ("$" t "$")
+     ((%s #x2474) t "(1)")
+     ((%s #x61 #xFF3F #x62) t "a_b"))
+  (ok (signals (idna-map input :std3 std3) 'unicode-idna-error) input)
+  ;; CONTINUE keeps the code point: UTS #46 rev 33 step 1
+  (ok (string= (handler-bind ((unicode-idna-error #'continue))
+                 (idna-map input :std3 std3))
+               kept)
+      input))
+
+(deftest-parametrize idna-map-valid
+    ((input options expected)
+     ("a/b" () "a/b")
+     ("b@c.org" () "b@c.org")
+     ((%s #x2474) () "(1)")
+     ("A-B.Com" '(:std3 t) "a-b.com")
+     ((%s #x62 #xFC #x3002 #x64 #x65) '(:std3 t) (%s #x62 #xFC #x2E #x64 #x65))
+     ((%s #x1E9E) '(:transitional t) "ss")
+     ((%s #xDF) () (%s #xDF)))
+  (ok (string= (apply #'idna-map input options) expected) input))
 
 ;;; #16: UTS #46 conformance, IdnaTestV2.txt 18.0.0 (tests/fixtures/), every
 ;;; line, toUnicode / toAsciiN / toAsciiT, every check on. The protocol has
