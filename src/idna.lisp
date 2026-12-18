@@ -9,12 +9,13 @@
 ;;; empty label; off by default, so "a..b" passes as before).
 
 (defun %idna-arguments (options)
-  "cl-idna keyword arguments for the protocol OPTIONS list."
-  (list :transitional-processing-p (and (member :transitional options) t)
-        :use-std3-ascii-rules-p (not (member :no-std3 options))
-        :check-hyphens-p (not (member :no-check-hyphens options))
-        :check-bidi-p (not (member :no-check-bidi options))
-        :check-joiners-p (not (member :no-check-joiners options))))
+  "Pass explicit booleans to cl-idna. Its validation defaults differ from ICU."
+  (flet ((enabled (option) (not (null (member option options)))))
+    (list :transitional-processing-p (enabled :transitional)
+          :use-std3-ascii-rules-p (enabled :std3)
+          :check-hyphens-p (not (enabled :no-check-hyphens))
+          :check-bidi-p (enabled :check-bidi)
+          :check-joiners-p (enabled :check-contextj))))
 
 (defun %verify-dns-length-p (options)
   (and (member :verify-dns-length options) t))
