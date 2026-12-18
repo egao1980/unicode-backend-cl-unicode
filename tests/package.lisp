@@ -430,10 +430,10 @@
      ("A-B.com" "a-b.com" "a-b.com")
      ("bücher.de" "xn--bcher-kva.de" "xn--bcher-kva.de"))
   (if ascii-std3
-      (ok (string= (idna-name-to-ascii name) ascii-std3) name)
-      (ok (signals (idna-name-to-ascii name) 'unicode-idna-error) name))
-  (ok (string= (idna-name-to-ascii name :options '(:no-std3)) ascii-no-std3)
-      (format nil "~a :no-std3" name)))
+      (ok (string= (idna-name-to-ascii name :options '(:std3)) ascii-std3) name)
+      (ok (signals (idna-name-to-ascii name :options '(:std3)) 'unicode-idna-error) name))
+  (ok (string= (idna-name-to-ascii name) ascii-no-std3)
+      (format nil "~a default" name)))
 
 ;;; #34: Punycode and UTS #46 checks missing from the cl-idna 0.1.0 port.
 
@@ -451,15 +451,16 @@
   (ok (string= (idna-name-to-ascii "München.de") "xn--mnchen-3ya.de")))
 
 (deftest idna-bidi-and-joiners
-  ;; B1-B6 (RFC 5893) and CONTEXTJ (RFC 5892 A.1, A.2) are on by default
+  ;; B1-B6 (RFC 5893) and CONTEXTJ (RFC 5892 A.1, A.2) are opt-in
   (let ((mixed (%s #x5D0 #x61 #x2E #x63 #x6F #x6D))
         (zwj (%s #x61 #x200D #x62)))
-    (ok (signals (idna-name-to-ascii mixed) 'unicode-idna-error))
-    (ok (stringp (idna-name-to-ascii mixed :options '(:no-check-bidi))))
-    (ok (signals (idna-name-to-ascii zwj) 'unicode-idna-error))
-    (ok (stringp (idna-name-to-ascii zwj :options '(:no-check-joiners))))
+    (ok (signals (idna-name-to-ascii mixed :options '(:check-bidi)) 'unicode-idna-error))
+    (ok (stringp (idna-name-to-ascii mixed)))
+    (ok (signals (idna-name-to-ascii zwj :options '(:check-contextj)) 'unicode-idna-error))
+    (ok (stringp (idna-name-to-ascii zwj)))
     ;; ZWNJ after a virama is allowed
-    (ok (stringp (idna-name-to-ascii (%s #x936 #x94D #x200C #x930 #x2E #x63 #x6F #x6D))))))
+    (ok (stringp (idna-name-to-ascii (%s #x936 #x94D #x200C #x930 #x2E #x63 #x6F #x6D)
+                                     :options '(:check-contextj))))))
 
 (deftest idna-verify-dns-length
   (let ((long (make-string 64 :initial-element #\a)))
@@ -474,12 +475,12 @@
 (deftest idna-error-restarts
   ;; CONTINUE returns the UTS #46 result despite the errors; USE-VALUE a chosen one
   (ok (string= (handler-bind ((unicode-idna-error #'continue))
-                 (idna-name-to-ascii "a_b.com"))
+                 (idna-name-to-ascii "a_b.com" :options '(:std3)))
                "a_b.com"))
   (ok (string= (handler-bind ((unicode-idna-error (lambda (c) (use-value "x" c))))
                  (idna-name-to-unicode "xn--0"))
                "x"))
-  (let ((c (handler-case (idna-name-to-ascii "a_b.com")
+  (let ((c (handler-case (idna-name-to-ascii "a_b.com" :options '(:std3))
              (unicode-idna-error (c) c))))
     (ok (search "U1" (unicode-error-message c)))))
 
@@ -614,7 +615,8 @@ hold, as the file allows). Prints the counts and the first failures."
 
 (deftest idna-test-v2-to-unicode
   (multiple-value-bind (agree total skipped)
-      (%idna-conformance "toUnicode" #'idna-name-to-unicode '(:verify-dns-length)
+      (%idna-conformance "toUnicode" #'idna-name-to-unicode
+                         '(:std3 :check-bidi :check-contextj :verify-dns-length)
                          #'third #'fourth)
     (ok (= 6396 (+ total skipped)))
     (ok (or (zerop skipped) (null (code-char #xD800))) "skips only without surrogates")
@@ -622,7 +624,8 @@ hold, as the file allows). Prints the counts and the first failures."
 
 (deftest idna-test-v2-to-ascii-n
   (multiple-value-bind (agree total skipped)
-      (%idna-conformance "toAsciiN" #'idna-name-to-ascii '(:verify-dns-length)
+      (%idna-conformance "toAsciiN" #'idna-name-to-ascii
+                         '(:std3 :check-bidi :check-contextj :verify-dns-length)
                          #'fifth #'sixth)
     (ok (= 6396 (+ total skipped)))
     (ok (or (zerop skipped) (null (code-char #xD800))) "skips only without surrogates")
@@ -630,7 +633,8 @@ hold, as the file allows). Prints the counts and the first failures."
 
 (deftest idna-test-v2-to-ascii-t
   (multiple-value-bind (agree total skipped)
-      (%idna-conformance "toAsciiT" #'idna-name-to-ascii '(:verify-dns-length :transitional)
+      (%idna-conformance "toAsciiT" #'idna-name-to-ascii
+                         '(:std3 :check-bidi :check-contextj :verify-dns-length :transitional)
                          #'seventh #'eighth)
     (ok (= 6396 (+ total skipped)))
     (ok (or (zerop skipped) (null (code-char #xD800))) "skips only without surrogates")
