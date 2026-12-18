@@ -15,6 +15,10 @@ IDNA options (keywords in `:options`): `:transitional`, `:no-std3`, `:no-check-h
 (stack-unicode:idna-name-to-ascii "bücher.de")
 ```
 
+## Choosing a backend (0.5.0)
+
+Loading registers this backend with unicode-protocol 0.2.0: tier `:pure-lisp` (3rd, last resort): chosen only when neither ICU nor the implementation's tables are loaded. The protocol picks among registered backends by tier, whatever the load order; `(use-cl-unicode-backend)` sets this one explicitly. Consumers depend on `cl-stack-unicode` rather than on a backend.
+
 ## License
 
 MIT

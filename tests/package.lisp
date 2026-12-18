@@ -7,12 +7,17 @@
   (map 'string #'code-char cps))
 
 (deftest backend-installed
-  (ok (typep *unicode-backend* 'cl-unicode-backend))
-  (dolist (cap '(:properties :normalize :casefold :idna :script :char-name))
-    (ok (member cap (backend-capabilities *unicode-backend*))
-        (format nil "capability ~s" cap)))
-  (ok (not (member :breaks (backend-capabilities *unicode-backend*))))
-  (ok (not (member :uset (backend-capabilities *unicode-backend*)))))
+  ;; 0.5.0: loading registers the backend; the registry picks it when no
+  ;; better tier is loaded (cl-stack#932).
+  (let ((backend (default-unicode-backend)))
+    (ok (typep backend 'cl-unicode-backend))
+    (ok (eq :pure-lisp (backend-tier backend)) "tier 3: pure Lisp")
+    (ok (null *unicode-backend*) "loading does not set *unicode-backend*")
+    (dolist (cap '(:properties :normalize :casefold :idna :script :char-name))
+      (ok (member cap (backend-capabilities backend))
+          (format nil "capability ~s" cap)))
+    (ok (not (member :breaks (backend-capabilities backend))))
+    (ok (not (member :uset (backend-capabilities backend))))))
 
 (deftest general-category-ascii
   (ok (eq (general-category #\A) :lu))
@@ -327,7 +332,7 @@
 ;;; cl-unicode 0.2.0 (Unicode 18.0.0): emoji data, UTS #46 rev 33 STD3 rules.
 
 (deftest emoji-properties
-  (ok (member :emoji (backend-capabilities *unicode-backend*)))
+  (ok (member :emoji (backend-capabilities (default-unicode-backend))))
   (ok (extended-pictographic-p (code-char #x1F600)))
   (ok (extended-pictographic-p (code-char #xA9)))
   (ok (not (extended-pictographic-p #\A)))
