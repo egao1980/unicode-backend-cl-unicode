@@ -1,5 +1,6 @@
 (defpackage #:unicode-backend-cl-unicode/tests
-  (:use #:cl #:rove #:unicode-protocol #:unicode-backend-cl-unicode))
+  (:use #:cl #:rove #:unicode-protocol #:unicode-backend-cl-unicode)
+  (:export #:run-conformance))
 
 (in-package #:unicode-backend-cl-unicode/tests)
 

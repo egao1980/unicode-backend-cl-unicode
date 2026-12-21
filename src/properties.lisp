@@ -56,16 +56,23 @@ Built at load time and never written after.")
     (if test
         (and (funcall test code-point) t)
         (let ((name (%property-alias property)))
-          (and
-           (or (cl-unicode:has-property code-point name)
-               (cl-unicode:has-binary-property code-point name)
-               ;; try without underscores e.g. Whitespace
-               (cl-unicode:has-property code-point (remove #\_ name)))
-           t)))))
+          (handler-case
+              (and
+               (or (cl-unicode:has-property code-point name)
+                   (cl-unicode:has-binary-property code-point name)
+                   ;; try without underscores e.g. Whitespace
+                   (cl-unicode:has-property code-point (remove #\_ name)))
+               t)
+            (cl-unicode:unicode-error (e)
+              (error 'unicode-unsupported
+                     :code-point code-point
+                     :capability :properties
+                     :message (format nil "unicode-backend-cl-unicode has no binary property ~s: ~A"
+                                      property e))))))))
 
 (defmethod backend-int-property ((backend cl-unicode-backend) code-point property)
   (declare (ignore backend))
-  (ecase property
+  (case property
     (:general-category (%general-category code-point))
     (:bidi-class (multiple-value-call #'%keyword-of *bidi-class-keywords*
                                       (cl-unicode:bidi-class code-point)))
@@ -74,8 +81,14 @@ Built at load time and never written after.")
                                  (cl-unicode:code-block code-point)))
     (:script (multiple-value-call #'%keyword-of *script-keywords*
                                   (cl-unicode:script code-point)))
-    (:east-asian-width nil)
-    (:word-break (%wb-keyword code-point))))
+    (:east-asian-width (%eaw-keyword code-point))
+    (:word-break (%wb-keyword code-point))
+    (otherwise
+     (error 'unicode-unsupported
+            :code-point code-point
+            :capability :properties
+            :message (format nil "unicode-backend-cl-unicode has no int property ~s"
+                             property)))))
 
 (defmethod backend-script-extensions ((backend cl-unicode-backend) code-point)
   (list (backend-int-property backend code-point :script)))

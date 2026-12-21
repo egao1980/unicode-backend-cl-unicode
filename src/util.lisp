@@ -39,10 +39,18 @@ NIL → NIL. Multi-word values are hyphenated, as in unicode-backend-sbcl."
   (multiple-value-call #'%keyword-of *general-category-keywords*
                        (cl-unicode:general-category code)))
 
+(defparameter *east-asian-width-keywords*
+  (%keyword-table '("A" "F" "H" "N" "Na" "W")))
+
 (defun %wb-keyword (code)
   "Word_Break of CODE as a keyword, or NIL when unset."
   (multiple-value-call #'%keyword-of *word-break-keywords*
                        (cl-unicode:word-break code)))
+
+(defun %eaw-keyword (code)
+  "East_Asian_Width of CODE as a keyword."
+  (multiple-value-call #'%keyword-of *east-asian-width-keywords*
+                       (cl-unicode:east-asian-width code)))
 
 (defun %cps-from-string (string)
   (map 'list #'char-code (string string)))
