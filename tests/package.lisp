@@ -74,6 +74,47 @@
   (ok (string= (downcase "AbC") "abc"))
   (ok (string= (upcase "AbC") "ABC")))
 
+(defun %simple-case-fixture ()
+  (with-open-file (in (asdf:system-relative-pathname
+                       "unicode-backend-cl-unicode/tests"
+                       "tests/fixtures/simple-case-ucd.sexp")
+                      :external-format :utf-8)
+    (with-standard-io-syntax
+        (let ((*read-eval* nil))
+          (read in)))))
+
+(defun %scalar-p (cp)
+  (not (<= #xD800 cp #xDFFF)))
+
+(deftest simple-case-review-rows
+  (ok (= (simple-downcase #x130) #x69))
+  (ok (= (simple-upcase #x1F80) #x1F88))
+  (ok (= (simple-casefold #x1E9E) #xDF))
+  (ok (= (simple-casefold #xDF) #xDF) "only a full fold: simple is itself")
+  (ok (= (simple-casefold #xFB00) #xFB00) "only a full fold: simple is itself"))
+
+(deftest simple-case-ucd-parity
+  ;; UCD 18.0.0 simple mappings (fixtures/simple-case-ucd.sexp,
+  ;; generator gen-simple-case.lisp): every scalar value, all four readers.
+  (let ((table (make-hash-table)))
+    (dolist (row (%simple-case-fixture))
+      (setf (gethash (first row) table) (rest row)))
+    (loop for (name function index)
+            in (list (list "simple-upcase" #'simple-upcase 0)
+                     (list "simple-downcase" #'simple-downcase 1)
+                     (list "simple-titlecase" #'simple-titlecase 2)
+                     (list "simple-casefold" #'simple-casefold 3))
+          do (let ((misses (loop for cp from 0 below #x110000
+                                 for row = (gethash cp table)
+                                 when (and (%scalar-p cp)
+                                           (/= (funcall function cp)
+                                               (if row (nth index row) cp)))
+                                   collect cp)))
+               (ok (null misses)
+                   (format nil "~a vs UCD 18: ~d mismatches, first ~{U+~4,'0X~^ ~}"
+                           name (length misses)
+                           (subseq misses 0 (min 10 (length misses)))))))))
+
 (deftest idna-roundtrip
   (ok (string= (idna-name-to-ascii "bücher.de") "xn--bcher-kva.de"))
   (ok (string= (idna-name-to-unicode "xn--bcher-kva.de") "bücher.de"))

@@ -107,8 +107,12 @@ titlecase it, lowercase the rest (full mappings, Final_Sigma)."
             do (%titlecase-word string start end out)))))
 
 (defmethod backend-simple-casefold ((backend cl-unicode-backend) code-point)
+  "Simple case folding (CaseFolding.txt C and S entries): a code point with
+only an F entry maps to itself."
   (declare (ignore backend))
-  (or (first (%mapping-cps (cl-unicode:case-fold-mapping code-point :want-code-point-p t)))
+  (or (first (%mapping-cps (cl-unicode:case-fold-mapping code-point
+                                                         :want-code-point-p t
+                                                         :simple t)))
       code-point))
 
 (defmethod backend-simple-downcase ((backend cl-unicode-backend) code-point)
