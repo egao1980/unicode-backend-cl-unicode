@@ -21,7 +21,7 @@
   :in-order-to ((test-op (test-op "unicode-backend-cl-unicode/tests"))))
 
 (defsystem "unicode-backend-cl-unicode/tests"
-  :depends-on ("unicode-backend-cl-unicode" "unicode-protocol/conformance" "rove")
+  :depends-on ("unicode-backend-cl-unicode" "unicode-protocol/conformance" (:version "rove" "0.15.1") (:version "rove-fixtures" "0.1.2"))
   :pathname "tests"
   :serial t
   :components ((:file "package")
