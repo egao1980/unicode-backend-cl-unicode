@@ -52,6 +52,8 @@ NIL → NIL. Multi-word values are hyphenated, as in unicode-backend-sbcl."
   (multiple-value-call #'%keyword-of *east-asian-width-keywords*
                        (cl-unicode:east-asian-width code)))
 
+(defparameter *joining-type-keywords* (%keyword-table '("U" "C" "D" "L" "R" "T")))
+
 (defun %cps-from-string (string)
   (map 'list #'char-code (string string)))
 

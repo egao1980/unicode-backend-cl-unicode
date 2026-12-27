@@ -82,6 +82,8 @@ Built at load time and never written after.")
     (:script (multiple-value-call #'%keyword-of *script-keywords*
                                   (cl-unicode:script code-point)))
     (:east-asian-width (%eaw-keyword code-point))
+    (:joining-type (multiple-value-call #'%keyword-of *joining-type-keywords*
+                                        (cl-unicode:joining-type code-point)))
     (:word-break (%wb-keyword code-point))
     (otherwise
      (error 'unicode-unsupported
