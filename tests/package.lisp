@@ -44,6 +44,17 @@
 (deftest script-keywords
   (ok (eq (script #\A) :latin)))
 
+(deftest joining-type-counts
+  ;; The totals of DerivedJoiningType.txt 18.0.0 (unicode-protocol#9); a sweep of the file
+  ;; itself agreed on every scalar value.
+  (let ((counts '()))
+    (loop for code-point below #x110000
+          unless (<= #xD800 code-point #xDFFF)
+            do (incf (getf counts (joining-type code-point) 0)))
+    (loop for (value count) in '((:c 7) (:d 615) (:r 153) (:l 27) (:t 2255))
+          do (ok (eql count (getf counts value)) (format nil "~(~A~)" value)))
+    (ok (eql (- #x110000 #x800 7 615 153 27 2255) (getf counts :u)) "u, the default")))
+
 ;;; #37: multi-word values are hyphenated, as unicode-backend-sbcl spells them
 (deftest-parametrize hyphenated-property-keywords
     ((reader code-point expected)

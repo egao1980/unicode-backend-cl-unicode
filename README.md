@@ -15,6 +15,8 @@ IDNA options in 0.6.0 match the protocol's ICU defaults. Pass `:options '(:std3 
 (stack-unicode:idna-name-to-ascii "bücher.de")
 ```
 
+Joining_Type (0.7.0): `(joining-type #x628)` → `:d` (unicode-protocol 0.3.0, capability `:joining-type`), from DerivedJoiningType.txt 18.0.0.
+
 ## Choosing a backend (0.5.0)
 
 Loading registers this backend with unicode-protocol 0.2.0: tier `:pure-lisp` (3rd, last resort): chosen only when neither ICU nor the implementation's tables are loaded. The protocol picks among registered backends by tier, whatever the load order; `(use-cl-unicode-backend)` sets this one explicitly. Consumers depend on `cl-stack-unicode` rather than on a backend.
