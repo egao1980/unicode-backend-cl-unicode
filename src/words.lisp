@@ -3,9 +3,15 @@
 ;;; UAX #29 word boundaries over cl-unicode's Word_Break and
 ;;; Extended_Pictographic (cl-unicode >= 0.2.0). Used by titlecase.
 
+(defparameter *ascii-word-breaks*
+  (coerce (loop for code below 128 collect (%wb-keyword code)) 'simple-vector)
+  "Word_Break of the ASCII characters: most of most texts, and a tenth of the
+time of a table look-up on a Lisp that interprets.")
+
 (defun %wb (code)
-  "Word_Break of CODE as a keyword (:aletter, :extend, …); :other when unset."
-  (or (%wb-keyword code) :other))
+  (if (< code 128)
+      (svref *ascii-word-breaks* code)
+      (%wb-keyword code)))
 
 (defun %wb-ignorable-p (wb)
   (member wb '(:extend :format :zwj)))
@@ -16,91 +22,84 @@
 (defun %midnumletq-p (wb)
   (member wb '(:midnumlet :single-quote)))
 
-(defun %word-break-props (string)
-  (map 'simple-vector (lambda (c) (%wb (char-code c))) string))
+(defun %wb-newline-p (wb)
+  (member wb '(:newline :cr :lf)))
 
-(defun %ext-pict-flags (string)
-  "Extended_Pictographic of each char of STRING (for WB3c)."
-  (let ((test (load-time-value
-               (cl-unicode:property-test "Extended_Pictographic" :errorp t))))
-    (map 'simple-vector
-         (lambda (c) (and (funcall test (char-code c)) t))
-         string)))
+(defun %wb-after (string index)
+  "Word_Break of the first non-ignorable character of STRING from INDEX (WB4), or NIL."
+  (loop while (< index (length string))
+        do (multiple-value-bind (code next) (%code-point-at string index)
+             (let ((class (%wb code)))
+               (unless (%wb-ignorable-p class)
+                 (return class))
+               (setf index next)))))
 
-(defun %wb-before (props i)
-  "Index of the last non-ignorable char before I (WB4), or NIL."
-  (loop for j downfrom (1- i) to 0
-        unless (%wb-ignorable-p (svref props j)) return j))
-
-(defun %wb-after (props i)
-  "Index of the first non-ignorable char after I (WB4), or NIL."
-  (loop for j from (1+ i) below (length props)
-        unless (%wb-ignorable-p (svref props j)) return j))
-
-(defun %wb-prop (props index)
-  (and index (svref props index)))
-
-(defun %ri-odd-run-p (props index)
-  "True when an odd number of Regional_Indicator chars (WB4 skipped) ends at INDEX."
-  (loop for j = index then (%wb-before props j)
-        while (and j (eq (svref props j) :regional-indicator))
-        count t into n
-        finally (return (oddp n))))
-
-(defun %word-boundary-p (props i &optional pict)
-  "UAX #29 WB3–WB999: is there a word boundary between chars I-1 and I?"
-  (let ((a (svref props (1- i)))
-        (b (svref props i)))
-    (cond
-      ((and (eq a :cr) (eq b :lf)) nil)                                    ; WB3
-      ((or (member a '(:newline :cr :lf)) (member b '(:newline :cr :lf))) t) ; WB3a/b
-      ((and pict (eq a :zwj) (svref pict i)) nil)                         ; WB3c
-      ((and (eq a :wsegspace) (eq b :wsegspace)) nil)                      ; WB3d
-      ((%wb-ignorable-p b) nil)                                            ; WB4
-      (t
-       (let* ((ia (if (%wb-ignorable-p a)
-                      (let ((j (%wb-before props i)))
-                        (if (and j (not (member (svref props j) '(:newline :cr :lf))))
-                            j
-                            (1- i)))
-                      (1- i)))
-              (a (svref props ia))
-              (a2 (%wb-prop props (%wb-before props ia)))
-              (b2 (%wb-prop props (%wb-after props i))))
-         (not
-          (or (and (%ahletter-p a) (%ahletter-p b))                               ; WB5
-              (and (%ahletter-p a) (or (eq b :midletter) (%midnumletq-p b))
-                   (%ahletter-p b2))                                              ; WB6
-              (and (%ahletter-p a2) (or (eq a :midletter) (%midnumletq-p a))
-                   (%ahletter-p b))                                               ; WB7
-              (and (eq a :hebrew-letter) (eq b :single-quote))                    ; WB7a
-              (and (eq a :hebrew-letter) (eq b :double-quote)
-                   (eq b2 :hebrew-letter))                                        ; WB7b
-              (and (eq a2 :hebrew-letter) (eq a :double-quote)
-                   (eq b :hebrew-letter))                                         ; WB7c
-              (and (eq a :numeric) (eq b :numeric))                               ; WB8
-              (and (%ahletter-p a) (eq b :numeric))                               ; WB9
-              (and (eq a :numeric) (%ahletter-p b))                               ; WB10
-              (and (eq a2 :numeric) (or (eq a :midnum) (%midnumletq-p a))
-                   (eq b :numeric))                                               ; WB11
-              (and (eq a :numeric) (or (eq b :midnum) (%midnumletq-p b))
-                   (eq b2 :numeric))                                              ; WB12
-              (and (eq a :katakana) (eq b :katakana))                             ; WB13
-              (and (or (%ahletter-p a) (member a '(:numeric :katakana :extendnumlet)))
-                   (eq b :extendnumlet))                                          ; WB13a
-              (and (eq a :extendnumlet)
-                   (or (%ahletter-p b) (member b '(:numeric :katakana))))         ; WB13b
-              (and (eq b :regional-indicator)
-                   (%ri-odd-run-p props ia)))))))))                               ; WB15/16
+(defun %word-break-p (a2 a b after flag-open)
+  "WB5–WB999: is there a boundary between characters of the classes A and B? A2 is
+the class before A, all with ignorable characters skipped (WB4). AFTER is a
+function of no arguments: the class after B. FLAG-OPEN: an unpaired
+Regional_Indicator ends at A."
+  (case b
+    ((:aletter :hebrew-letter)
+     (not (or (%ahletter-p a)                                    ; WB5
+              (and (or (eq a :midletter) (%midnumletq-p a))      ; WB7
+                   (%ahletter-p a2))
+              (and (eq a :double-quote)                          ; WB7c
+                   (eq a2 :hebrew-letter)
+                   (eq b :hebrew-letter))
+              (member a '(:numeric :extendnumlet)))))            ; WB10, WB13b
+    (:numeric
+     (not (or (member a '(:numeric :extendnumlet))               ; WB8, WB13b
+              (%ahletter-p a)                                    ; WB9
+              (and (or (eq a :midnum) (%midnumletq-p a))         ; WB11
+                   (eq a2 :numeric)))))
+    (:katakana
+     (not (member a '(:katakana :extendnumlet))))                ; WB13, WB13b
+    (:extendnumlet
+     (not (or (%ahletter-p a)                                    ; WB13a
+              (member a '(:numeric :katakana :extendnumlet)))))
+    (:regional-indicator
+     (not flag-open))                                            ; WB15, WB16
+    ((:midletter :midnum :midnumlet :single-quote :double-quote)
+     (not (or (and (eq a :hebrew-letter) (eq b :single-quote))   ; WB7a
+              (and (%ahletter-p a)                               ; WB6
+                   (or (eq b :midletter) (%midnumletq-p b))
+                   (%ahletter-p (funcall after)))
+              (and (eq a :hebrew-letter) (eq b :double-quote)    ; WB7b
+                   (eq (funcall after) :hebrew-letter))
+              (and (eq a :numeric)                               ; WB12
+                   (or (eq b :midnum) (%midnumletq-p b))
+                   (eq (funcall after) :numeric)))))
+    (t t)))                                                      ; WB999
 
 (defun %word-boundaries (string)
-  "Word boundary offsets of STRING, from 0 to its length (UAX #29)."
-  (let* ((props (%word-break-props string))
-         (pict (%ext-pict-flags string))
-         (n (length props)))
-    (if (zerop n)
-        (list 0)
-        (append (list 0)
-                (loop for i from 1 below n
-                      when (%word-boundary-p props i pict) collect i)
-                (list n)))))
+  "Word boundaries of STRING, from 0 to its length, as a list."
+  (let ((end (length string))
+        (boundaries '())
+        (index 0)
+        (previous nil)                  ; the class just before INDEX
+        (a2 nil) (a nil)                ; the last two, ignorable ones skipped
+        (flag-open nil))
+    (loop while (< index end)
+          do (multiple-value-bind (code next) (%code-point-at string index)
+               (let* ((b (%wb code))
+                      (ignorable (%wb-ignorable-p b))
+                      (start (or (null previous) (%wb-newline-p previous))))
+                 (when (cond (start
+                              (not (and (eq previous :cr) (eq b :lf))))       ; WB1, WB3, WB3a
+                             ((%wb-newline-p b) t)                            ; WB3b
+                             (ignorable nil)                                  ; WB4
+                             ((and (eq previous :zwj)
+                                   (cl-unicode:extended-pictographic-p code)) nil)      ; WB3c
+                             ((eq b :wsegspace) (not (eq previous b)))        ; WB3d
+                             (t (%word-break-p a2 a b
+                                               (lambda () (%wb-after string next))
+                                               flag-open)))
+                   (push index boundaries))
+                 (unless (and ignorable (not start))
+                   (setf flag-open (and (eq b :regional-indicator) (not flag-open))
+                         a2 a
+                         a b))
+                 (setf previous b
+                       index next))))
+    (nreverse (cons end boundaries))))

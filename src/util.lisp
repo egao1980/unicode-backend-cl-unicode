@@ -43,9 +43,11 @@ NIL → NIL. Multi-word values are hyphenated, as in unicode-backend-sbcl."
   (%keyword-table '("A" "F" "H" "N" "Na" "W")))
 
 (defun %wb-keyword (code)
-  "Word_Break of CODE as a keyword, or NIL when unset."
-  (multiple-value-call #'%keyword-of *word-break-keywords*
-                       (cl-unicode:word-break code)))
+  "Word_Break of CODE as a keyword. cl-unicode has none for an unassigned code
+point: :other."
+  (or (multiple-value-call #'%keyword-of *word-break-keywords*
+                           (cl-unicode:word-break code))
+      :other))
 
 (defun %eaw-keyword (code)
   "East_Asian_Width of CODE as a keyword."
@@ -53,6 +55,40 @@ NIL → NIL. Multi-word values are hyphenated, as in unicode-backend-sbcl."
                        (cl-unicode:east-asian-width code)))
 
 (defparameter *joining-type-keywords* (%keyword-table '("U" "C" "D" "L" "R" "T")))
+
+(defparameter *grapheme-break-keywords*
+  (%keyword-table '("CR" "LF" "Control" "Extend" "ZWJ" "Regional_Indicator" "Prepend"
+                    "SpacingMark" "L" "V" "T" "LV" "LVT" "Other")))
+
+(defparameter *indic-conjunct-break-keywords*
+  (%keyword-table '("Linker" "Consonant" "Extend" "None")))
+
+(defun %gcb-keyword (code)
+  "Grapheme_Cluster_Break of CODE as a keyword."
+  (multiple-value-call #'%keyword-of *grapheme-break-keywords*
+                       (cl-unicode:grapheme-cluster-break code)))
+
+(defun %incb-keyword (code)
+  "Indic_Conjunct_Break of CODE as a keyword."
+  (multiple-value-call #'%keyword-of *indic-conjunct-break-keywords*
+                       (cl-unicode:indic-conjunct-break code)))
+
+;;; Code points of a string. A character is one, except in a Lisp with UTF-16
+;;; strings, where a surrogate pair is one.
+
+(declaim (inline %code-point-at))
+(defun %code-point-at (string index)
+  "Values: the code point of STRING at INDEX, and the index after it."
+  (let ((code (char-code (char string index)))
+        (next (1+ index)))
+    (if (and (= char-code-limit #x10000)
+             (<= #xD800 code #xDBFF)
+             (< next (length string))
+             (<= #xDC00 (char-code (char string next)) #xDFFF))
+        (values (+ #x10000 (ash (- code #xD800) 10)
+                   (- (char-code (char string next)) #xDC00))
+                (1+ next))
+        (values code next))))
 
 (defun %cps-from-string (string)
   (map 'list #'char-code (string string)))

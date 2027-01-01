@@ -85,6 +85,8 @@ Built at load time and never written after.")
     (:joining-type (multiple-value-call #'%keyword-of *joining-type-keywords*
                                         (cl-unicode:joining-type code-point)))
     (:word-break (%wb-keyword code-point))
+    (:grapheme-cluster-break (%gcb-keyword code-point))
+    (:indic-conjunct-break (%incb-keyword code-point))
     (otherwise
      (error 'unicode-unsupported
             :code-point code-point
