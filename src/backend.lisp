@@ -6,7 +6,11 @@
 (defvar *cl-unicode-backend* nil)
 
 (defmethod backend-capabilities ((backend cl-unicode-backend))
-  '(:properties :normalize :casefold :idna :script :char-name :emoji :joining-type))
+  '(:properties :normalize :casefold :idna :script :char-name :emoji :joining-type
+    :breaks))
+
+(defmethod backend-break-kinds ((backend cl-unicode-backend))
+  '(:grapheme :word))
 
 (defmethod backend-tier ((backend cl-unicode-backend))
   "Tier 3: pure Lisp, the last resort."

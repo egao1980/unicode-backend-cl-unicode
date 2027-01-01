@@ -14,10 +14,10 @@
     (ok (typep backend 'cl-unicode-backend))
     (ok (eq :pure-lisp (backend-tier backend)) "tier 3: pure Lisp")
     (ok (null *unicode-backend*) "loading does not set *unicode-backend*")
-    (dolist (cap '(:properties :normalize :casefold :idna :script :char-name))
+    (dolist (cap '(:properties :normalize :casefold :idna :script :char-name :breaks))
       (ok (member cap (backend-capabilities backend))
           (format nil "capability ~s" cap)))
-    (ok (not (member :breaks (backend-capabilities backend))))
+    (ok (equal '(:grapheme :word) (backend-break-kinds backend)))
     (ok (not (member :uset (backend-capabilities backend))))))
 
 (deftest general-category-ascii
@@ -341,7 +341,11 @@
     ((reader cl-unicode-reader)
      (#'general-category #'cl-unicode:general-category)
      (#'script #'cl-unicode:script)
-     ((lambda (cp) (int-property cp :word-break)) #'cl-unicode:word-break)
+     ;; cl-unicode has no Word_Break for an unassigned code point; the value is Other
+     ((lambda (cp) (int-property cp :word-break))
+      (lambda (cp) (or (cl-unicode:word-break cp) "Other")))
+     ((lambda (cp) (int-property cp :grapheme-cluster-break)) #'cl-unicode:grapheme-cluster-break)
+     ((lambda (cp) (int-property cp :indic-conjunct-break)) #'cl-unicode:indic-conjunct-break)
      ((lambda (cp) (int-property cp :bidi-class)) #'cl-unicode:bidi-class)
      ((lambda (cp) (int-property cp :block)) #'cl-unicode:code-block))
   (let ((misses (loop for cp from 0 below #x110000 by 13
